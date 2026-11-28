@@ -16,7 +16,7 @@ stock-ai-web-ui/
 ## Dashboard behaviour
 
 - **Review tab:** shows the newest `evaluation.json` that contains at least one non-error result, checking dates newest-first (up to 14). Before 4:00 PM IST only dates before today are considered; from 4:00 PM IST today is included. A **Review date** dropdown lets you pick any past evaluation date (default: latest valid); a manually chosen date is shown as-is, including rows with errors. The review date is always displayed, and a note appears when a newer evaluation was skipped because it had no valid results.
-- **Next Trading Day:** static `Coming soon` placeholder. It does not request a watchlist object.
+- **Next Trading Day tab:** shows the newest `next_trading_day_report.json` dated on or before today in IST. The `stock-next-day-function` Lambda writes it at 4:00 PM IST on weekdays. Stocks are listed by size of drop. Each card shows the session change, the Increase/Decrease outlook, the probability of a rise and the confidence. The focus panel adds the expected move and range, RSI, close vs SMA20, historical bias and bounce rates, the reason and the key risk. An older outlook is labelled with its date. Failed or partial rows show their error. If this file can't be loaded, only this tab shows an error; the rest of the dashboard keeps working.
 - The dashboard selects the newest `stock_ai_report.json` dated on or before today in IST and clearly displays its session date when it is not today. `stock_analysis_dataset.json` stays with that prediction date. `evaluation.json` follows the Review tab rule above, so its date can differ from the prediction date.
 - Finding the latest report requires listing the results bucket. Missing reports are different from access, CORS, network, or invalid-data errors, which are shown on the dashboard.
 
@@ -136,7 +136,7 @@ http://stock-ai-s3-web-page.s3-website-us-east-1.amazonaws.com
 
 ## 5. Allow the browser to read the existing results bucket
 
-The dashboard lists and fetches JSON from `saravanesh-stock-ai-results`. The public S3 setup below exposes **all object names** in that bucket and allows anyone to read the three named JSON files. Use it only when that exposure is acceptable; otherwise use a secured API or a separately maintained public manifest instead.
+The dashboard lists and fetches JSON from `saravanesh-stock-ai-results`. The public S3 setup below exposes **all object names** in that bucket and allows anyone to read the four named JSON files. Use it only when that exposure is acceptable; otherwise use a secured API or a separately maintained public manifest instead.
 
 Add these statements to the existing results bucket policy (retain any other statements you need). Public bucket policies also require appropriate bucket- and account-level Block Public Access settings.
 
@@ -159,7 +159,8 @@ Add these statements to the existing results bucket policy (retain any other sta
       "Resource": [
         "arn:aws:s3:::saravanesh-stock-ai-results/*/*/*/stock_ai_report.json",
         "arn:aws:s3:::saravanesh-stock-ai-results/*/*/*/evaluation.json",
-        "arn:aws:s3:::saravanesh-stock-ai-results/*/*/*/stock_analysis_dataset.json"
+        "arn:aws:s3:::saravanesh-stock-ai-results/*/*/*/stock_analysis_dataset.json",
+        "arn:aws:s3:::saravanesh-stock-ai-results/*/*/*/next_trading_day_report.json"
       ]
     }
   ]
