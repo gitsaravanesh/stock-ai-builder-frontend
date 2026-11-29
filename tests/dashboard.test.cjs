@@ -7,17 +7,21 @@ const html = fs.readFileSync("site/index.html", "utf8");
 const script = html.match(/<script>\s*(const CFG=[\s\S]*?)<\/script>/)[1]
   .replace("loadAll();setInterval(loadAll,CFG.refreshMs);", "");
 
+// Date strings differ slightly between ICU builds ("6 November 2026" vs "6 November, 2026").
+const day = (d, month = "November") => new RegExp(`${d} ${month},? 2026`);
+
 function dashboard(fetch) {
   const elements = new Map();
   function element(id) {
     if (!elements.has(id)) elements.set(id, {
-      id, textContent: "", innerHTML: "", value: "score",
-      classList: { toggle() {} }, addEventListener() {}, querySelectorAll() { return []; }
+      id, textContent: "", innerHTML: "", value: "auto", hiddenState: true,
+      classList: { toggle(cls, on) { if (cls === "hidden") elements.get(id).hiddenState = !!on; } },
+      addEventListener() {}, setAttribute() {}, querySelectorAll() { return []; }
     });
     return elements.get(id);
   }
-  const tabs = ["today", "review", "watchlist"].map(tab => ({
-    dataset: { tab }, classList: { toggle() {} }, addEventListener() {}
+  const tabs = ["today", "results", "next"].map(tab => ({
+    dataset: { tab }, classList: { toggle() {} }, addEventListener() {}, setAttribute() {}
   }));
   const document = {
     getElementById: element,
@@ -44,8 +48,16 @@ function dashboard(fetch) {
   }
   const context = vm.createContext({ document, DOMParser, fetch, URLSearchParams, console });
   vm.runInContext(script, context);
-  vm.runInContext('istParts = () => ({year:2026,month:11,day:9,hour:0,minute:16,minutes:16})', context);
-  return { context, element, load: () => vm.runInContext("loadAll()", context) };
+  // Monday 9 November 2026, 00:16 IST (before the close).
+  vm.runInContext("istParts = () => ({year:2026,month:11,day:9,hour:0,minute:16,minutes:16})", context);
+  return {
+    context, element,
+    text: id => element(id).textContent,
+    html: id => element(id).innerHTML,
+    shown: id => !element(id).hiddenState,
+    afterClose() { context.istParts = () => ({ year: 2026, month: 11, day: 9, hour: 16, minute: 0, second: 0, minutes: 960 }); },
+    load: () => vm.runInContext("loadAll()", context)
+  };
 }
 
 function response(data, status = 200) {
@@ -53,7 +65,16 @@ function response(data, status = 200) {
     text: async () => JSON.stringify(data), json: async () => data };
 }
 
-test("uses latest report across listing pages and loads review from the same date", async () => {
+const REPORT = { generated_at: "2026-11-09T07:30:54+05:30", ranked_candidates: [
+  { ticker: "ABC.NS", company: "Abc Industries Limited", next_day_probability_positive_percent: 62, expected_next_day_move_percent: 1, expected_range_low_percent: -1, expected_range_high_percent: 2, risk_score: 70, reasoning: "Fell on <b>sector</b> news", bullish_factors: ["Cheap"], bearish_factors: ["Debt"], key_risk: "Weak market" },
+  { ticker: "XYZ.NS", company: "Xyz Ltd", next_day_probability_positive_percent: 50 }
+] };
+const DATASET = [
+  { ticker: "ABC.NS", market_snapshot: { change_percent: -1.2, current_close: 200 } },
+  { ticker: "XYZ.NS", market_snapshot: { change_percent: -3.5, current_close: 50 } }
+];
+
+test("uses latest report across listing pages and loads results from their own date", async () => {
   const requests = [];
   const app = dashboard(async url => {
     requests.push(url);
@@ -62,15 +83,15 @@ test("uses latest report across listing pages and loads review from the same dat
         ? { keys: ["2026/11/06/stock_ai_report.json", "2026/11/06/evaluation.json", "2026/11/10/stock_ai_report.json"] }
         : { keys: ["2026/11/05/stock_ai_report.json", "2026/11/08/evaluation.json"], next: "next page" });
     }
-    if (url.includes("stock_ai_report.json")) return response({ stocks: [{ ticker: "ABC", score: 80 }] });
-    if (url.includes("evaluation.json")) return response({ results: [{ ticker: "ABC", actual: 1 }] });
+    if (url.includes("stock_ai_report.json")) return response(REPORT);
+    if (url.includes("evaluation.json")) return response({ results: [{ ticker: "ABC.NS", direction_correct: true, actual_return_percent: 1 }] });
     throw new Error(`Unexpected request: ${url}`);
   });
   await app.load();
-  assert.match(app.element("dataNoticeTitle").textContent, /6 November 2026/);
-  assert.equal(app.element("heroTitle").textContent, "Latest prediction");
-  assert.match(app.element("reviewMeta").textContent, /8 November 2026/);
-  assert.match(app.element("reviewTitle").textContent, /Latest prediction performance/);
+  assert.ok(app.shown("todayNotice"));
+  assert.match(app.text("todayNotice"), day(6));
+  assert.match(app.text("todayEyebrow"), /Latest guesses/);
+  assert.match(app.text("resultsLede"), day(8));
   assert.equal(requests.filter(url => url.includes("continuation-token=")).length, 1);
   assert.ok(requests.filter(url => url.includes("stock_ai_report.json")).every(url => url.includes("/2026/11/06/")));
   assert.ok(requests.some(url => url.includes("/2026/11/08/evaluation.json")));
@@ -83,12 +104,49 @@ test("prefers today's report and does not request absent optional files", async 
     requests.push(url);
     return url.includes("list-type=2")
       ? response({ keys: ["2026/11/06/stock_ai_report.json", "2026/11/09/stock_ai_report.json"] })
-      : response({ stocks: [{ ticker: "ABC" }] });
+      : response(REPORT);
   });
   await app.load();
-  assert.equal(app.element("heroTitle").textContent, "Today's prediction");
-  assert.match(app.element("globalMessage").textContent, /9 November 2026/);
+  assert.match(app.text("todayEyebrow"), /^Today's guesses · made 7:30 AM$/);
+  assert.ok(!app.shown("todayNotice"));
+  assert.match(app.text("todayLede"), /today's close/);
   assert.equal(requests.length, 2);
+});
+
+test("shows morning guesses in plain words with prices, sorted by biggest drop", async () => {
+  const app = dashboard(async url => url.includes("list-type=2")
+    ? response({ keys: ["2026/11/09/stock_ai_report.json", "2026/11/09/stock_analysis_dataset.json"] })
+    : url.includes("stock_analysis_dataset.json") ? response(DATASET) : response(REPORT));
+  await app.load();
+  const list = app.html("todayList");
+  assert.ok(list.indexOf("Xyz") < list.indexOf("Abc Industries"), "biggest drop first");
+  assert.doesNotMatch(list, /Limited|Ltd/);
+  assert.match(list, /ABC</);
+  assert.match(list, /Leaning up/);
+  assert.match(list, /Too close to call/);
+  assert.match(list, /▼ Fell 3\.50%/);
+  assert.match(list, /62%/);
+  assert.match(list, /Last close <b>₹200\.00<\/b>.*best guess <b>₹202\.00<\/b>/);
+  assert.match(list, /between ₹198\.00 and ₹204\.00/);
+  assert.match(list, /Fell on &lt;b&gt;sector&lt;\/b&gt; news/);
+  assert.match(list, /Could help.*Cheap/);
+  assert.match(list, /Could hurt.*Debt/);
+  assert.match(list, /Overall risk: <b>High<\/b>/);
+  assert.match(app.html("todayTally"), /1 leaning up.*1 too close to call/);
+  assert.doesNotMatch(app.html("todayTally"), /leaning down/);
+  assert.match(app.text("todayLede"), /^2 big companies fell/);
+});
+
+test("maps probabilities to plain words", () => {
+  const app = dashboard(async () => response({ keys: [] }));
+  const label = p => vm.runInContext(`lean(${JSON.stringify(p)}).label`, app.context);
+  assert.equal(label(80), "Likely to rise");
+  assert.equal(label(55), "Leaning up");
+  assert.equal(label(51), "Too close to call");
+  assert.equal(label(46), "Too close to call");
+  assert.equal(label(45), "Leaning down");
+  assert.equal(label(20), "Likely to fall");
+  assert.equal(label(null), "No guess");
 });
 
 test("handles no reports and rejects invalid or future dates", async () => {
@@ -96,213 +154,208 @@ test("handles no reports and rejects invalid or future dates", async () => {
     "2026/02/30/stock_ai_report.json", "2026/11/10/stock_ai_report.json"
   ] }));
   await app.load();
-  assert.equal(app.element("globalMessage").textContent, "No report found on or before today.");
+  assert.match(app.html("todayList"), /No guesses yet/);
+  assert.ok(!app.shown("globalMessage"));
 });
 
-test("shows actual close, predicted direction, and direction result", async () => {
+test("shows results as right/missed with a simple score", async () => {
   const app = dashboard(async url => url.includes("list-type=2")
     ? response({ keys: ["2026/11/09/stock_ai_report.json", "2026/11/09/evaluation.json"] })
     : url.includes("evaluation.json")
       ? response({ results: [
-          { ticker: "ABC", predicted_direction: "UP", positive_probability_percent: 62.5, expected_move_percent: 1.25, actual_close: 512.5, actual_return_percent: 0.8, direction_correct: true },
-          { ticker: "XYZ", predicted_direction: "DOWN", actual_close: 88, expected_move_percent: -1.5, actual_return_percent: "-0.25", direction_correct: false },
-          { ticker: "ZERO", expected_move_percent: 0, actual_return_percent: 0 },
-          { ticker: "MISSING" }
+          { ticker: "ABC.NS", company: "Abc Limited", predicted_direction: "POSITIVE", positive_probability_percent: 62.5, actual_close: 512.5, actual_return_percent: 0.8, direction_correct: true, inside_expected_range: true },
+          { ticker: "XYZ.NS", predicted_direction: "NEGATIVE", positive_probability_percent: 48, actual_close: 88, actual_return_percent: 0.25, direction_correct: false, inside_expected_range: false },
+          { ticker: "ZERO.NS", positive_probability_percent: 50, actual_return_percent: 0, direction_correct: null }
         ] })
-      : response({ stocks: [{ ticker: "ABC" }] }));
-  app.context.istParts = () => ({ year: 2026, month: 11, day: 9, hour: 16, minute: 0, second: 0, minutes: 960 });
+      : response(REPORT));
+  app.afterClose();
   await app.load();
-  const table = app.element("reviewTable").innerHTML;
-  assert.match(table, /<th>Ticker<\/th><th class="num">Actual close<\/th><th class="num">Predicted change<\/th><th class="num">Actual change<\/th><th>Predicted direction<\/th><th class="num">Probability predicted<\/th><th>Direction<\/th>/);
-  assert.match(table, /<td>ABC<\/td><td class="num">512\.50<\/td><td class="num">\+1\.25%<\/td><td class="num">\+0\.80%<\/td><td>UP<\/td><td class="num">62\.50%<\/td>/);
-  assert.match(table, /<td>XYZ<\/td><td class="num">88\.00<\/td><td class="num">-1\.50%<\/td><td class="num">-0\.25%<\/td>/);
-  assert.match(table, /<td>ZERO<\/td><td class="num">—<\/td><td class="num">0\.00%<\/td><td class="num">0\.00%<\/td>/);
-  assert.match(table, /<td>MISSING<\/td><td class="num">—<\/td><td class="num">—<\/td><td class="num">—<\/td>/);
-  assert.match(table, /Predicted direction/);
-  assert.match(table, /Actual close/);
-  assert.match(table, /Predicted change/);
-  assert.match(table, /Actual change/);
-  assert.match(table, /\+1\.25%/);
-  assert.match(table, /\+0\.80%/);
-  assert.match(table, /UP/);
-  assert.match(table, /512\.50/);
-  assert.match(table, /Correct/);
-  assert.match(table, /Incorrect/);
+  const score = app.html("resultsScore");
+  assert.match(score, />1<span> of 2<\/span>/);
+  assert.match(score, /calls were right/);
+  assert.match(score, /1 of 2 stayed within the expected price range/);
+  const list = app.html("resultsList");
+  assert.match(list, /Abc.*Leaning up.*63% chance of rising.*Rose 0\.80%.*Closed at ₹512\.50.*✓ Right/);
+  assert.match(list, /XYZ.*Too close to call, slightly down.*Rose 0\.25%.*✗ Missed/);
+  assert.match(list, /ZERO.*No change.*Flat/);
 });
 
-test("keeps today's evaluation hidden until the 4:00 PM close", async () => {
+test("keeps today's results hidden until the 4:00 PM close", async () => {
   const requests = [];
   const app = dashboard(async url => {
     requests.push(url);
     if (url.includes("list-type=2")) return response({ keys: [
       "2026/11/08/evaluation.json", "2026/11/09/stock_ai_report.json", "2026/11/09/evaluation.json"
     ] });
-    if (url.includes("/2026/11/08/evaluation.json")) return response({ results: [{ ticker: "OLD", predicted_direction: "UP", actual_close: 10, direction_correct: true }] });
-    if (url.includes("evaluation.json")) return response({ results: [{ ticker: "NEW", predicted_direction: "DOWN", actual_close: 20, direction_correct: false }] });
-    return response({ stocks: [{ ticker: "ABC" }] });
+    if (url.includes("/2026/11/08/evaluation.json")) return response({ results: [{ ticker: "OLD", direction_correct: true }] });
+    if (url.includes("evaluation.json")) return response({ results: [{ ticker: "NEW", direction_correct: false }] });
+    return response(REPORT);
   });
   await app.load();
   assert.ok(requests.some(url => url.includes("/2026/11/08/evaluation.json")));
   assert.ok(!requests.some(url => url.includes("/2026/11/09/evaluation.json")));
-  assert.equal(app.element("heroTitle").textContent, "Today's prediction");
-  assert.match(app.element("reviewMeta").textContent, /Review date: Sunday, 8 November 2026/);
-  assert.match(app.element("reviewTable").innerHTML, /OLD/);
+  assert.match(app.text("resultsLede"), day(8));
+  assert.match(app.text("resultsNotice"), /after 4:00 PM/);
+  assert.match(app.html("resultsList"), /OLD/);
 });
 
-test("shows today's evaluation from the 4:00 PM close", async () => {
+test("shows today's results from the 4:00 PM close", async () => {
   const requests = [];
   const app = dashboard(async url => {
     requests.push(url);
     if (url.includes("list-type=2")) return response({ keys: [
       "2026/11/08/evaluation.json", "2026/11/09/stock_ai_report.json", "2026/11/09/evaluation.json"
     ] });
-    if (url.includes("/2026/11/09/evaluation.json")) return response({ generated_at: "16:10 IST", results: [{ ticker: "NEW", predicted_direction: "DOWN", actual_close: 20, direction_correct: false }] });
-    return response({ stocks: [{ ticker: "ABC" }] });
+    if (url.includes("/2026/11/09/evaluation.json")) return response({ results: [{ ticker: "NEW", direction_correct: false }] });
+    return response(REPORT);
   });
-  app.context.istParts = () => ({ year: 2026, month: 11, day: 9, hour: 16, minute: 0, second: 0, minutes: 960 });
+  app.afterClose();
   await app.load();
   assert.ok(requests.some(url => url.includes("/2026/11/09/evaluation.json")));
   assert.ok(!requests.some(url => url.includes("/2026/11/08/evaluation.json")));
-  assert.equal(app.element("reviewTitle").textContent, "Today's prediction performance");
-  assert.match(app.element("reviewMeta").textContent, /9 November 2026/);
-  assert.match(app.element("reviewTable").innerHTML, /NEW/);
+  assert.match(app.text("resultsLede"), day(9));
+  assert.ok(!app.shown("resultsNotice"));
+  assert.match(app.html("resultsList"), /NEW/);
 });
 
-test("marks failed rows within a partly valid evaluation", async () => {
+test("marks rows that could not be checked", async () => {
   const app = dashboard(async url => url.includes("list-type=2")
     ? response({ keys: ["2026/11/09/stock_ai_report.json", "2026/11/09/evaluation.json"] })
     : url.includes("evaluation.json")
-      ? response({ stocks_evaluated: 0, direction_accuracy_percent: 0, results: [
-          { ticker: "BAJFINANCE.NS", company: "Bajaj Finance Limited", status: "ERROR", error: "Could not get actual close for 2026-11-10" },
-          { ticker: "INFY.NS", predicted_direction: "UP", actual_close: 1500, direction_correct: true }
+      ? response({ results: [
+          { ticker: "BAJFINANCE.NS", company: "Bajaj Finance Limited", status: "FAILED", error: "No completed price bar" },
+          { ticker: "INFY.NS", actual_return_percent: 1, direction_correct: true }
         ] })
-      : response({ stocks: [{ ticker: "ABC" }] }));
-  app.context.istParts = () => ({ year: 2026, month: 11, day: 9, hour: 16, minute: 0, second: 0, minutes: 960 });
+      : response(REPORT));
+  app.afterClose();
   await app.load();
-  const table = app.element("reviewTable").innerHTML;
-  assert.match(table, /BAJFINANCE\.NS/);
-  assert.match(table, /Error/);
-  assert.match(table, /Could not get actual close/);
-  assert.match(app.element("reviewKpis").innerHTML, /1 of 2 failed/);
+  const list = app.html("resultsList");
+  assert.match(list, /Bajaj Finance.*Couldn't check/);
+  assert.match(list, /title="No completed price bar"/);
+  assert.match(app.html("resultsScore"), />1<span> of 1<\/span>/);
+  assert.match(app.html("resultsScore"), /call was right/);
 });
 
-test("falls back to the latest evaluation with valid results and shows its date", async () => {
+test("falls back to the latest results that could be checked and says why", async () => {
   const requests = [];
   const app = dashboard(async url => {
     requests.push(url);
     if (url.includes("list-type=2")) return response({ keys: [
       "2026/11/09/stock_ai_report.json", "2026/11/05/evaluation.json", "2026/11/06/evaluation.json", "2026/11/09/evaluation.json"
     ] });
-    if (url.includes("/2026/11/09/evaluation.json")) return response({ results: [{ ticker: "BAD", status: "ERROR", error: "no close" }] });
-    if (url.includes("/2026/11/06/evaluation.json")) return response({ results: [{ ticker: "GOOD", predicted_direction: "UP", actual_close: 10, direction_correct: true }] });
-    return response({ stocks: [{ ticker: "ABC" }] });
+    if (url.includes("/2026/11/09/evaluation.json")) return response({ results: [{ ticker: "BAD", status: "FAILED", error: "no close" }] });
+    if (url.includes("/2026/11/06/evaluation.json")) return response({ results: [{ ticker: "GOOD", direction_correct: true }] });
+    return response(REPORT);
   });
-  app.context.istParts = () => ({ year: 2026, month: 11, day: 9, hour: 16, minute: 0, second: 0, minutes: 960 });
+  app.afterClose();
   await app.load();
-  assert.match(app.element("reviewTable").innerHTML, /GOOD/);
-  assert.doesNotMatch(app.element("reviewTable").innerHTML, /BAD/);
-  assert.match(app.element("reviewMeta").textContent, /Review date: Friday, 6 November 2026/);
-  assert.match(app.element("reviewMeta").textContent, /9 November 2026 had no valid results/);
-  assert.match(app.element("reviewKpis").innerHTML, /Review date/);
+  assert.match(app.html("resultsList"), /GOOD/);
+  assert.doesNotMatch(app.html("resultsList"), /BAD/);
+  assert.match(app.text("resultsLede"), day(6));
+  assert.match(app.text("resultsNotice"), day(9));
+  assert.match(app.text("resultsNotice"), /no results we could check/);
   assert.ok(!requests.some(url => url.includes("/2026/11/05/evaluation.json")));
 });
 
-test("lets the user pick a past review date", async () => {
-  const requests = [];
+test("lets the user pick a past results day", async () => {
   const app = dashboard(async url => {
-    requests.push(url);
     if (url.includes("list-type=2")) return response({ keys: [
       "2026/11/09/stock_ai_report.json", "2026/11/05/evaluation.json", "2026/11/06/evaluation.json"
     ] });
-    if (url.includes("/2026/11/05/evaluation.json")) return response({ results: [{ ticker: "OLDPICK", predicted_direction: "DOWN", actual_close: 7, direction_correct: false }] });
-    if (url.includes("/2026/11/06/evaluation.json")) return response({ results: [{ ticker: "LATEST", predicted_direction: "UP", actual_close: 9, direction_correct: true }] });
-    return response({ stocks: [{ ticker: "ABC" }] });
+    if (url.includes("/2026/11/05/evaluation.json")) return response({ results: [{ ticker: "OLDPICK", direction_correct: false }] });
+    if (url.includes("/2026/11/06/evaluation.json")) return response({ results: [{ ticker: "LATEST", direction_correct: true }] });
+    return response(REPORT);
   });
-  app.context.istParts = () => ({ year: 2026, month: 11, day: 9, hour: 16, minute: 0, second: 0, minutes: 960 });
+  app.afterClose();
   await app.load();
-  assert.match(app.element("reviewTable").innerHTML, /LATEST/);
-  assert.match(app.element("reviewDateSelect").innerHTML, /5 November 2026/);
-  assert.match(app.element("reviewDateSelect").innerHTML, /6 November 2026/);
+  assert.match(app.html("resultsList"), /LATEST/);
+  assert.match(app.html("reviewDateSelect"), day(5));
+  assert.match(app.html("reviewDateSelect"), day(6));
   vm.runInContext('reviewChoice = "2026-11-05"', app.context);
   await app.load();
-  assert.match(app.element("reviewTable").innerHTML, /OLDPICK/);
-  assert.match(app.element("reviewMeta").textContent, /5 November 2026 \(selected\)/);
+  assert.match(app.html("resultsList"), /OLDPICK/);
+  assert.match(app.text("resultsLede"), day(5));
   assert.equal(app.element("reviewDateSelect").value, "2026-11-05");
 });
 
-test("shows permission errors instead of treating them as missing reports", async () => {
+test("shows a friendly error when the data can't be listed", async () => {
   const app = dashboard(async () => response({}, 403));
   await app.load();
-  assert.match(app.element("globalMessage").textContent, /HTTP 403/);
+  assert.ok(app.shown("globalMessage"));
+  assert.match(app.html("globalMessage"), /couldn't load the latest data/);
+  assert.match(app.html("globalMessage"), /HTTP 403/);
 });
 
 const NEXT_DAY = {
-  generated_at: "2026-11-09T16:02:11+05:30", session_date: "2026-11-09", preliminary: true,
-  outlook_for: "Next NSE session close versus today's close", screening_rule: "Session change <= -1.00% vs previous close",
-  stocks_in_universe: 50, stocks_with_session_bar: 50, stocks_eligible: 3, stocks_selected: 3, stocks_with_outlook: 2,
+  generated_at: "2026-11-09T16:02:11+05:30", session_date: "2026-11-09",
   candidates: [
-    { ticker: "TWO.NS", company: "Two Ltd", status: "SUCCESS", drop_rank: 2, close: 210, change_percent: -1.4, will_increase: false, verdict: "DECREASE", probability_positive_percent: 42, confidence: "LOW", reason: "Below SMA20", key_risk: "Sector weakness" },
-    { ticker: "ONE.NS", company: "One Ltd", status: "SUCCESS", drop_rank: 1, session_date: "2026-11-09", close: 105.5, change_percent: -3.2, rsi: 28.4, will_increase: true, verdict: "INCREASE", probability_positive_percent: 64, confidence: "HIGH", expected_next_day_move_percent: 0.9, expected_range_low_percent: -0.8, expected_range_high_percent: 2.1, historical_bias: "INCREASE", reason: "Oversold <b>bounce</b>", key_risk: "Weak market" },
-    { ticker: "BAD.NS", company: "Bad Ltd", status: "FAILED", drop_rank: 3, change_percent: -1.1, error: "Bedrock timeout" }
+    { ticker: "TWO.NS", company: "Two Ltd", status: "SUCCESS", close: 210, change_percent: -1.4, probability_positive_percent: 42, reason: "Below SMA20", key_risk: "Sector weakness" },
+    { ticker: "ONE.NS", company: "One Ltd", status: "SUCCESS", close: 100, change_percent: -3.2, probability_positive_percent: 64, expected_next_day_move_percent: 1, expected_range_low_percent: -1, expected_range_high_percent: 2, reason: "Oversold <b>bounce</b>", key_risk: "Weak market" },
+    { ticker: "BAD.NS", company: "Bad Ltd", status: "FAILED", change_percent: -1.1, error: "Bedrock timeout" }
   ]
 };
 
-test("shows the next trading day outlook ranked by drop", async () => {
+test("shows the early look for the next trading day, biggest drop first", async () => {
   const app = dashboard(async url => url.includes("list-type=2")
     ? response({ keys: ["2026/11/09/stock_ai_report.json", "2026/11/06/next_trading_day_report.json", "2026/11/09/next_trading_day_report.json"] })
     : url.includes("next_trading_day_report.json")
       ? (assert.match(url, /\/2026\/11\/09\//), response(NEXT_DAY))
-      : response({ stocks: [{ ticker: "ABC" }] }));
+      : response(REPORT));
+  app.afterClose();
   await app.load();
-  const cards = app.element("nextDayCards").innerHTML;
-  assert.ok(cards.indexOf("ONE.NS") < cards.indexOf("TWO.NS") && cards.indexOf("TWO.NS") < cards.indexOf("BAD.NS"));
-  assert.match(cards, /Increase/);
-  assert.match(cards, /Decrease/);
-  assert.match(cards, /Failed/);
-  assert.match(cards, /-3\.20%/);
-  const kpis = app.element("nextDayKpis").innerHTML;
-  assert.match(kpis, /50 of 50/);
-  assert.match(kpis, /2 of 3/);
-  assert.match(kpis, /1 of 2/);
-  assert.match(kpis, /53\.00%/);
-  const detail = app.element("nextDayDetail").innerHTML;
-  assert.match(detail, /One Ltd/);
-  assert.match(detail, /\+0\.90%/);
-  assert.match(detail, /-0\.80% to \+2\.10%/);
-  assert.match(detail, /Oversold &lt;b&gt;bounce&lt;\/b&gt;/);
-  assert.match(app.element("nextDayMeta").textContent, /9 November,? 2026/);
-  assert.doesNotMatch(app.element("nextDayNote").textContent, /Latest available outlook/);
-  assert.match(app.element("nextDayNote").textContent, /Preliminary/);
+  const list = app.html("nextList");
+  assert.ok(list.indexOf("One") < list.indexOf("Two") && list.indexOf("Two") < list.indexOf("Bad"));
+  assert.match(list, /Leaning up/);
+  assert.match(list, /Leaning down/);
+  assert.match(list, /couldn't make a guess.*Bedrock timeout/);
+  assert.match(list, /Closed at <b>₹100\.00<\/b>.*best guess <b>₹101\.00<\/b>/);
+  assert.match(list, /Oversold &lt;b&gt;bounce&lt;\/b&gt;/);
+  assert.match(list, /past price patterns only/);
+  assert.match(app.html("nextTally"), /1 leaning up.*1 leaning down/);
+  assert.match(app.text("nextLede"), /^3 big companies fell 1% or more today/);
+  assert.match(app.text("nextEyebrow"), /made 4:02 PM/);
+  assert.ok(!app.shown("nextNotice"));
 });
 
-test("labels an older next trading day outlook and shows an empty screen", async () => {
+test("labels an older early look and shows an empty screen", async () => {
   const app = dashboard(async url => url.includes("list-type=2")
     ? response({ keys: ["2026/11/09/stock_ai_report.json", "2026/11/06/next_trading_day_report.json"] })
     : url.includes("next_trading_day_report.json")
       ? response({ ...NEXT_DAY, session_date: "2026-11-06", candidates: [], message: "Session scan completed; no names met the loss threshold." })
-      : response({ stocks: [{ ticker: "ABC" }] }));
+      : response(REPORT));
   await app.load();
-  assert.match(app.element("nextDayNote").textContent, /Latest available outlook, from Friday,? 6 November,? 2026/);
-  assert.match(app.element("nextDayCards").innerHTML, /no names met the loss threshold/);
+  assert.ok(app.shown("nextNotice"));
+  assert.match(app.text("nextNotice"), day(6));
+  assert.match(app.html("nextList"), /no names met the loss threshold/);
 });
 
-test("keeps the dashboard working when the next trading day report is blocked", async () => {
+test("says the market is closed at weekends", async () => {
+  const app = dashboard(async url => url.includes("list-type=2")
+    ? response({ keys: ["2026/11/06/stock_ai_report.json", "2026/11/06/next_trading_day_report.json"] })
+    : url.includes("next_trading_day_report.json") ? response({ ...NEXT_DAY, session_date: "2026-11-06" }) : response(REPORT));
+  app.context.istParts = () => ({ year: 2026, month: 11, day: 8, hour: 11, minute: 0, second: 0, minutes: 660 });
+  await app.load();
+  assert.match(app.text("todayNotice"), /closed at weekends/);
+  assert.match(app.text("nextNotice"), /closed at weekends/);
+  assert.ok(!app.shown("resultsNotice"));
+});
+
+test("keeps the dashboard working when the early look is blocked", async () => {
   const app = dashboard(async url => url.includes("list-type=2")
     ? response({ keys: ["2026/11/09/stock_ai_report.json", "2026/11/09/next_trading_day_report.json"] })
     : url.includes("next_trading_day_report.json")
       ? response({}, 403)
-      : response({ stocks: [{ ticker: "ABC" }] }));
+      : response(REPORT));
   await app.load();
-  assert.match(app.element("nextDayCards").innerHTML, /HTTP 403/);
-  assert.match(app.element("nextDayCards").innerHTML, /next_trading_day_report\.json/);
-  assert.match(app.element("predictionCards").innerHTML, /ABC/);
-  assert.match(app.element("globalMessage").textContent, /Prediction loaded/);
+  assert.match(app.html("nextList"), /Couldn&#39;t load the early look.*HTTP 403/);
+  assert.match(app.html("todayList"), /Abc Industries/);
+  assert.ok(!app.shown("globalMessage"));
 });
 
-test("explains when no next trading day outlook exists yet", async () => {
+test("explains when no early look exists yet", async () => {
   const app = dashboard(async url => url.includes("list-type=2")
     ? response({ keys: ["2026/11/09/stock_ai_report.json"] })
-    : response({ stocks: [{ ticker: "ABC" }] }));
+    : response(REPORT));
   await app.load();
-  assert.match(app.element("nextDayCards").innerHTML, /4:00 PM IST on weekdays/);
+  assert.match(app.html("nextList"), /4:00 PM on weekdays/);
 });
