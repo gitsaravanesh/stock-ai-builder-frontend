@@ -15,10 +15,24 @@ stock-ai-web-ui/
 
 ## Dashboard behaviour
 
-- **Review tab:** shows the newest `evaluation.json` that contains at least one non-error result, checking dates newest-first (up to 14). Before 4:00 PM IST only dates before today are considered; from 4:00 PM IST today is included. A **Review date** dropdown lets you pick any past evaluation date (default: latest valid); a manually chosen date is shown as-is, including rows with errors. The review date is always displayed, and a note appears when a newer evaluation was skipped because it had no valid results.
-- **Next Trading Day tab:** shows the newest `next_trading_day_report.json` dated on or before today in IST. The `stock-next-day-function` Lambda writes it at 4:00 PM IST on weekdays. Stocks are listed by size of drop. Each card shows the session change, the Increase/Decrease outlook, the probability of a rise and the confidence. The focus panel adds the expected move and range, RSI, close vs SMA20, historical bias and bounce rates, the reason and the key risk. An older outlook is labelled with its date. Failed or partial rows show their error. If this file can't be loaded, only this tab shows an error; the rest of the dashboard keeps working.
-- The dashboard selects the newest `stock_ai_report.json` dated on or before today in IST and clearly displays its session date when it is not today. `stock_analysis_dataset.json` stays with that prediction date. `evaluation.json` follows the Review tab rule above, so its date can differ from the prediction date.
-- Finding the latest report requires listing the results bucket. Missing reports are different from access, CORS, network, or invalid-data errors, which are shown on the dashboard.
+The dashboard is written for people with no trading background. It uses plain words and rupee prices, and avoids jargon or rankings that would push anyone toward a stock.
+
+- **Probability in words:** each AI probability is turned into a label: 65%+ "Likely to rise", 55-64% "Leaning up", 46-54% "Too close to call", 36-45% "Leaning down", 35% or less "Likely to fall". A bar marks where 50/50 sits.
+- **Prices instead of percentages:** the expected move and range are shown as rupee prices worked out from the last close, for example "Last close ₹159.30 → best guess ₹160.10".
+- **Reasons on request:** the AI's reasoning, what could help, what could hurt, and the risk level are hidden behind a **Why?** link on each card.
+- **Ordering:** stocks are listed by biggest drop first, never by score.
+
+### Tabs
+
+- **Today (morning guesses):** the newest `stock_ai_report.json` dated on or before today in IST. Each stock's drop and last close come from that date's `stock_analysis_dataset.json`. An older report is labelled with its date, with weekend-aware wording.
+- **Results (how they did):** the newest `evaluation.json` with at least one checkable row, searching up to 14 dates back. Before 4:00 PM IST only earlier dates count; from 4:00 PM today's results count too. Shows "N of M calls were right", how many prices stayed inside the expected range, and a Right / Missed / Couldn't check mark for each stock. A **Day** dropdown picks any past date. A note appears when a newer date was skipped.
+- **Tomorrow (early look):** the newest `next_trading_day_report.json` dated on or before today in IST, written at 4:00 PM IST on weekdays by `stock-next-day-function`. It uses the same card as Today and notes that it is based on past price patterns only. If this file can't be loaded, only this tab shows an error.
+
+### Other behaviour
+
+- Light and dark themes follow the system setting and can be switched manually. The last tab you viewed is remembered.
+- The page refreshes every 60 seconds. The header shows whether the NSE cash market is open (weekdays, 9:15 AM-3:30 PM IST; holidays are not tracked).
+- Finding the latest files requires listing the results bucket. A failed listing shows a friendly error with the technical detail underneath.
 
 ## 1. Create/configure the website bucket
 
