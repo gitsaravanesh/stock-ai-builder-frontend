@@ -295,7 +295,7 @@ const NEXT_DAY = {
   ]
 };
 
-test("shows the early look for the next trading day, biggest drop first", async () => {
+test("shows the evening preview for the next trading day, biggest drop first", async () => {
   const app = dashboard(async url => url.includes("list-type=2")
     ? response({ keys: ["2026/11/09/stock_ai_report.json", "2026/11/06/next_trading_day_report.json", "2026/11/09/next_trading_day_report.json"] })
     : url.includes("next_trading_day_report.json")
@@ -317,9 +317,10 @@ test("shows the early look for the next trading day, biggest drop first", async 
   assert.ok(!app.shown("nextNotice"));
 });
 
-test("labels an older early look and shows an empty screen", async () => {
+test("labels an older evening preview and shows an empty screen", async () => {
+  // Monday before the morning report: Friday's preview is still the newest information.
   const app = dashboard(async url => url.includes("list-type=2")
-    ? response({ keys: ["2026/11/09/stock_ai_report.json", "2026/11/06/next_trading_day_report.json"] })
+    ? response({ keys: ["2026/11/06/stock_ai_report.json", "2026/11/06/next_trading_day_report.json"] })
     : url.includes("next_trading_day_report.json")
       ? response({ ...NEXT_DAY, session_date: "2026-11-06", candidates: [], message: "Session scan completed; no names met the loss threshold." })
       : response(REPORT));
@@ -340,22 +341,99 @@ test("says the market is closed at weekends", async () => {
   assert.ok(!app.shown("resultsNotice"));
 });
 
-test("keeps the dashboard working when the early look is blocked", async () => {
+test("keeps the dashboard working when the evening preview is blocked", async () => {
   const app = dashboard(async url => url.includes("list-type=2")
     ? response({ keys: ["2026/11/09/stock_ai_report.json", "2026/11/09/next_trading_day_report.json"] })
     : url.includes("next_trading_day_report.json")
       ? response({}, 403)
       : response(REPORT));
   await app.load();
-  assert.match(app.html("nextList"), /Couldn&#39;t load the early look.*HTTP 403/);
+  assert.match(app.html("nextList"), /Couldn&#39;t load the evening preview.*HTTP 403/);
   assert.match(app.html("todayList"), /Abc Industries/);
   assert.ok(!app.shown("globalMessage"));
 });
 
-test("explains when no early look exists yet", async () => {
+test("explains when no evening preview exists yet", async () => {
   const app = dashboard(async url => url.includes("list-type=2")
     ? response({ keys: ["2026/11/09/stock_ai_report.json"] })
     : response(REPORT));
   await app.load();
   assert.match(app.html("nextList"), /4:00 PM on weekdays/);
+});
+
+test("retires the evening preview once newer morning guesses are out", async () => {
+  const app = dashboard(async url => url.includes("list-type=2")
+    ? response({ keys: ["2026/11/06/next_trading_day_report.json", "2026/11/09/stock_ai_report.json"] })
+    : url.includes("next_trading_day_report.json") ? response({ ...NEXT_DAY, session_date: "2026-11-06" }) : response(REPORT));
+  await app.load();
+  const list = app.html("nextList");
+  assert.match(list, /morning guesses are out/);
+  assert.match(list, /data-goto="today"/);
+  assert.doesNotMatch(list, /One|Two/);
+  assert.equal(app.html("nextTally"), "");
+  assert.equal(app.text("nextEyebrow"), "Evening preview");
+  assert.ok(!app.shown("nextNotice"));
+});
+
+test("keeps the evening preview after 4 PM when it is newer than the morning guesses", async () => {
+  const app = dashboard(async url => url.includes("list-type=2")
+    ? response({ keys: ["2026/11/09/stock_ai_report.json", "2026/11/09/next_trading_day_report.json"] })
+    : url.includes("next_trading_day_report.json") ? response(NEXT_DAY) : response(REPORT));
+  app.afterClose();
+  await app.load();
+  assert.match(app.html("nextList"), /One/);
+  assert.match(app.text("nextEyebrow"), /^Evening preview/);
+});
+
+const at = (day, hour, minute = 0) => () => ({ year: 2026, month: 11, day, hour, minute, second: 0, minutes: hour * 60 + minute });
+const views = app => ["today", "results", "next"].filter(v => app.shown(v + "View"));
+const plainListing = async url => url.includes("list-type=2")
+  ? response({ keys: ["2026/11/06/stock_ai_report.json", "2026/11/06/next_trading_day_report.json"] })
+  : url.includes("next_trading_day_report.json") ? response({ ...NEXT_DAY, session_date: "2026-11-06" }) : response(REPORT);
+
+test("opens the tab that fits the time of day", async () => {
+  for (const [time, tab, status] of [
+    [at(9, 0, 16), "next", /Market closed/],
+    [at(9, 7, 0), "today", /Opens 9:15 AM/],
+    [at(9, 10, 30), "today", /Market open/],
+    [at(9, 15, 30), "results", /Market closed/],
+    [at(9, 21, 0), "results", /Market closed/],
+    [at(8, 11, 0), "next", /Weekend/]
+  ]) {
+    const app = dashboard(plainListing);
+    app.context.istParts = time;
+    await app.load();
+    assert.deepEqual(views(app), [tab], `at ${time().hour}:${time().minute}`);
+    assert.match(app.html("marketStatus"), status);
+    assert.ok(app.text("nowMsg").length > 0);
+    assert.ok(!app.shown("nowGo"));
+  }
+});
+
+test("shows the time in the now bar and hides the day strip at weekends", async () => {
+  const app = dashboard(plainListing);
+  app.context.istParts = at(9, 14, 5);
+  await app.load();
+  assert.match(app.html("clockLabel"), /^2:05 PM<small>.*IST<\/small>$/);
+  assert.ok(app.shown("dayBar"));
+  app.context.istParts = at(8, 11, 0);
+  await app.load();
+  assert.ok(!app.shown("dayBar"));
+  assert.match(app.text("nowMsg"), /weekend/);
+});
+
+test("keeps a manual tab pick until the time of day moves on", async () => {
+  const app = dashboard(plainListing);
+  app.context.istParts = at(9, 6, 0);
+  await app.load();
+  assert.deepEqual(views(app), ["next"]);
+  app.context.selectTab("results");
+  await app.load();
+  assert.deepEqual(views(app), ["results"]);
+  assert.ok(app.shown("nowGo"));
+  assert.equal(app.text("nowGo"), "Go to After close →");
+  app.context.istParts = at(9, 7, 0);
+  await app.load();
+  assert.deepEqual(views(app), ["today"]);
+  assert.ok(!app.shown("nowGo"));
 });
