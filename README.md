@@ -26,12 +26,14 @@ The dashboard is written for people with no trading background. It uses plain wo
 
 - **Today (morning guesses):** the newest `stock_ai_report.json` dated on or before today in IST. Each stock's drop and last close come from that date's `stock_analysis_dataset.json`. An older report is labelled with its date, with weekend-aware wording.
 - **Results (how they did):** the newest `evaluation.json` with at least one checkable row, searching up to 14 dates back. Before 4:00 PM IST only earlier dates count; from 4:00 PM today's results count too. Shows "N of M calls were right", how many prices stayed inside the expected range, and a Right / Missed / Couldn't check mark for each stock. A **Day** dropdown picks any past date. A note appears when a newer date was skipped.
-- **Tomorrow (early look):** the newest `next_trading_day_report.json` dated on or before today in IST, written at 4:00 PM IST on weekdays by `stock-next-day-function`. It uses the same card as Today and notes that it is based on past price patterns only. If this file can't be loaded, only this tab shows an error.
+- **After close (evening preview):** the newest `next_trading_day_report.json` dated on or before today in IST. `stock-next-day-function` writes it at 4:00 PM IST on weekdays, and it is a preview of the next trading day. It uses the same card as Today and says it is based on past price patterns only. Once a morning report exists for a later date, the preview is out of date. The tab then hides it and points to Today until the next 4:00 PM run. If this file can't be loaded, only this tab shows an error.
 
 ### Other behaviour
 
-- Light and dark themes follow the system setting and can be switched manually. The last tab you viewed is remembered.
-- The page refreshes every 60 seconds. The header shows whether the NSE cash market is open (weekdays, 9:15 AM-3:30 PM IST; holidays are not tracked).
+- **Tab by time of day (IST):** the page opens on the tab that fits the time. On weekdays that is After close from midnight to 7:00 AM, Today from 7:00 AM to 3:30 PM, and Results from 3:30 PM. At weekends it opens on After close. A tab picked by hand stays until the time moves into the next section. The page then switches, and a "Go to …" link leads back to the suggested tab.
+- **Now bar:** a bar above the tabs shows the IST time and date, and the market status (Market open, Opens 9:15 AM, Market closed or Weekend). Below them is one sentence on what is happening and a 24-hour strip (Preview, Today, Results) with a dot at the current time. The strip is hidden at weekends.
+- Light and dark themes follow the system setting and can be switched manually.
+- The page refreshes every 60 seconds, which also updates the now bar. Market hours are weekdays, 9:15 AM-3:30 PM IST; holidays are not tracked.
 - Finding the latest files requires listing the results bucket. A failed listing shows a friendly error with the technical detail underneath.
 
 ## 1. Create/configure the website bucket

@@ -34,10 +34,28 @@
     .brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:18px;letter-spacing:-.01em}
     .logo{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:var(--accent-bg);color:var(--accent);font-size:18px}
     .top-right{display:flex;align-items:center;gap:8px}
-    .clock{color:var(--muted);font-size:13px;text-align:right;line-height:1.3}
-    .market{display:inline-flex;align-items:center;gap:6px;font-weight:600;color:var(--text)}
+    .market{display:inline-flex;align-items:center;gap:6px;padding:2px 10px;border-radius:999px;background:var(--even-bg);font-size:13px;font-weight:600;color:var(--muted);white-space:nowrap}
     .market i{width:8px;height:8px;border-radius:50%;background:var(--soft)}
+    .market.open{background:var(--up-bg);color:var(--up)}
     .market.open i{background:var(--up)}
+
+    /* Now bar */
+    .nowbar{margin:20px 0 0;padding:14px 16px 12px;border:1px solid var(--line);border-radius:14px;background:var(--card);box-shadow:var(--shadow)}
+    .now-row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+    .now-time{font-weight:700;font-size:17px;letter-spacing:-.01em}
+    .now-time small{margin-left:6px;color:var(--soft);font-weight:500;font-size:13px}
+    .now-msg{margin:6px 0 0;color:var(--muted);font-size:14px}
+    .now-go{margin-left:4px;padding:0;border:0;background:none;color:var(--accent);font-weight:600;cursor:pointer}
+    .now-go:hover,.now-go:focus-visible{text-decoration:underline;outline:none}
+    .daybar{margin-top:12px}
+    .day-track{position:relative;display:flex;gap:3px}
+    .day-track span{height:6px;border-radius:99px;background:var(--track)}
+    .day-track span.on{background:var(--accent)}
+    .now-dot{position:absolute;top:50%;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:var(--accent);border:2px solid var(--card);box-shadow:0 0 0 1px var(--accent)}
+    .day-labels{display:flex;gap:3px;margin-top:5px;color:var(--soft);font-size:11px;line-height:1.3}
+    .day-labels span{min-width:0}
+    .day-labels b{display:block;color:var(--muted);font-size:12px;font-weight:600}
+    .day-labels span.on b{color:var(--accent)}
     .icon-btn{width:36px;height:36px;border:1px solid var(--line);border-radius:10px;background:var(--card);cursor:pointer;font-size:16px}
     .icon-btn:hover,.icon-btn:focus-visible{border-color:var(--accent);outline:none}
 
@@ -54,7 +72,7 @@
     .how p{margin:8px 0 0;color:var(--muted)}
 
     /* Tabs */
-    .tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:20px 0 18px;padding:4px;border:1px solid var(--line);border-radius:14px;background:var(--card)}
+    .tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:10px 0 18px;padding:4px;border:1px solid var(--line);border-radius:14px;background:var(--card)}
     .tab{padding:10px 6px;border:0;border-radius:10px;background:none;color:var(--muted);font-weight:600;cursor:pointer;line-height:1.2}
     .tab small{display:block;font-weight:400;font-size:12px;color:var(--soft);margin-top:2px}
     .tab:hover{color:var(--text)}
@@ -132,6 +150,7 @@
     .mark.none{background:var(--even-bg);color:var(--even)}
 
     .empty{margin-top:16px;padding:26px 18px;border:1px dashed var(--line);border-radius:16px;text-align:center;color:var(--muted)}
+    .link-btn{margin-top:12px;padding:8px 14px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--accent);font-weight:600;cursor:pointer}.link-btn:hover,.link-btn:focus-visible{border-color:var(--accent);outline:none}
     .empty strong{display:block;color:var(--text);margin-bottom:4px}
     .banner{margin:16px 0 0;padding:12px 14px;border-radius:12px;background:var(--down-bg);color:var(--down);font-size:14px}
     .banner small{display:block;opacity:.85;margin-top:2px}
@@ -139,7 +158,6 @@
 
     @media (max-width:600px){
       .view h2{font-size:21px}
-      .clock .when{display:none}
       .why-cols{grid-template-columns:1fr;gap:0}
       .res{grid-template-columns:1fr auto;gap:6px 10px}
       .res-name{grid-column:1/-1}
@@ -155,7 +173,6 @@
     <header class="top">
       <div class="brand"><span class="logo" aria-hidden="true">↺</span>Stock-AI</div>
       <div class="top-right">
-        <div class="clock"><span class="market" id="marketStatus"><i></i>—</span><br><span class="when" id="clockLabel">—</span></div>
         <button class="icon-btn" id="themeToggle" type="button" aria-label="Switch to dark theme"><span id="themeIcon" aria-hidden="true">☾</span></button>
       </div>
     </header>
@@ -171,10 +188,19 @@
       <p>A 55% chance is only slightly better than a coin flip, not a sure thing.</p>
     </details>
 
+    <section class="nowbar" aria-label="Right now">
+      <div class="now-row"><span class="now-time" id="clockLabel">—</span><span class="market" id="marketStatus"><i></i>—</span></div>
+      <p class="now-msg"><span id="nowMsg"></span><button class="now-go hidden" id="nowGo" type="button"></button></p>
+      <div class="daybar" id="dayBar" aria-hidden="true">
+        <div class="day-track"><span data-seg="next" style="flex:7"></span><span data-seg="today" style="flex:8.5"></span><span data-seg="results" style="flex:8.5"></span><i class="now-dot" id="nowDot"></i></div>
+        <div class="day-labels"><span data-seg="next" style="flex:7"><b>Preview</b>12 AM</span><span data-seg="today" style="flex:8.5"><b>Today</b>7 AM</span><span data-seg="results" style="flex:8.5"><b>Results</b>3:30 PM</span></div>
+      </div>
+    </section>
+
     <nav class="tabs" role="tablist" aria-label="Views">
       <button class="tab active" type="button" role="tab" data-tab="today" aria-selected="true">Today<small>Morning guesses</small></button>
       <button class="tab" type="button" role="tab" data-tab="results" aria-selected="false">Results<small>How they did</small></button>
-      <button class="tab" type="button" role="tab" data-tab="next" aria-selected="false">Tomorrow<small>Early look</small></button>
+      <button class="tab" type="button" role="tab" data-tab="next" aria-selected="false">After close<small>Evening preview</small></button>
     </nav>
 
     <main>
@@ -216,7 +242,7 @@
   const $=id=>document.getElementById(id);
   let report=null,evaluation=null,dataset=null,nextDay=null;
   let dataDate=null,reviewDate=null,nextDayDate=null,sessionToday=null,nextDayError=null;
-  let reviewSkipped=null,reviewChoice="auto",reviewManual=false,marketClosed=false,loading=false;
+  let reviewSkipped=null,reviewChoice="auto",reviewManual=false,marketClosed=false,loading=false,activeTab="today",phaseTab=null;
 
   // ---------- Dates (all Asia/Kolkata) ----------
   function istParts(){const parts=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"}).formatToParts(new Date());const p={};for(const x of parts)if(x.type!=="literal")p[x.type]=x.value;return{year:+p.year,month:+p.month,day:+p.day,hour:+p.hour,minute:+p.minute,second:+p.second,minutes:+p.hour*60 + +p.minute};}
@@ -272,6 +298,7 @@
     return `<li class="stock"><div class="stock-head"><div><h3>${esc(shortName(s.name,s.ticker))}</h3><span class="tick">${esc(shortTicker(s.ticker))}</span></div>${dropChip}</div>${body}</li>`;}
   function tally(list){const c={up:0,even:0,down:0};for(const s of list){if(s.failed)continue;const k=lean(s.prob).key;if(k in c)c[k]++;}return [c.up?`<span class="chip up">↗ ${c.up} leaning up</span>`:"",c.even?`<span class="chip even">↔ ${c.even} too close to call</span>`:"",c.down?`<span class="chip down">↘ ${c.down} leaning down</span>`:""].join("");}
   function isWeekend(date){const d=weekday(date);return d===0||d===6;}
+  function prevWeekday(date){let d=shiftDate(date,-1);while(isWeekend(d))d=shiftDate(d,-1);return d;}
   function byDrop(a,b){return (num(a.drop)??0)-(num(b.drop)??0);}
   function list(items){return `<ul class="list">${items.map(stockCard).join("")}</ul>`;}
 
@@ -289,12 +316,13 @@
     $("todayTally").innerHTML=tally(items);$("todayList").innerHTML=list(items);}
 
   // ---------- Tomorrow (next-day report) ----------
-  function nextStocks(){return arr(nextDay?.candidates).map(c=>({name:c.company,ticker:c.ticker,prob:c.probability_positive_percent,drop:c.change_percent,price:c.close,priceLabel:"Closed at",move:c.expected_next_day_move_percent,low:c.expected_range_low_percent,high:c.expected_range_high_percent,why:c.reason,risk:c.key_risk,note:"This early look uses past price patterns only, not news.",failed:!!(c.status&&c.status!=="SUCCESS")||num(c.probability_positive_percent)==null,error:c.error})).sort(byDrop);}
+  function nextStocks(){return arr(nextDay?.candidates).map(c=>({name:c.company,ticker:c.ticker,prob:c.probability_positive_percent,drop:c.change_percent,price:c.close,priceLabel:"Closed at",move:c.expected_next_day_move_percent,low:c.expected_range_low_percent,high:c.expected_range_high_percent,why:c.reason,risk:c.key_risk,note:"This preview uses past price patterns only, not news.",failed:!!(c.status&&c.status!=="SUCCESS")||num(c.probability_positive_percent)==null,error:c.error})).sort(byDrop);}
   function renderNext(){const session=nextDay?.session_date||nextDayDate,stale=session&&sessionToday&&session<sessionToday,made=timeOf(nextDay?.generated_at);
-    $("nextEyebrow").textContent=nextDay?`Early look · ${shortDate(session)}${made?` · made ${made}`:""}`:"Early look";
-    if(nextDayError){$("nextLede").textContent="";setNotice("nextNotice","");$("nextTally").innerHTML="";$("nextList").innerHTML=empty("Couldn't load the early look",nextDayError);return;}
-    if(!nextDay){$("nextLede").textContent="";setNotice("nextNotice","");$("nextTally").innerHTML="";$("nextList").innerHTML=empty("No early look yet","It's made at 4:00 PM on weekdays, after the market closes.");return;}
-    setNotice("nextNotice",!stale?"":isWeekend(sessionToday)?`The market is closed at weekends. This early look is from ${displayDate(session)}.`:`This is the most recent early look, from ${displayDate(session)}. A new one is made at 4:00 PM on weekdays.`);
+    $("nextEyebrow").textContent=nextDay?`Evening preview · ${shortDate(session)}${made?` · made ${made}`:""}`:"Evening preview";
+    if(nextDayError){$("nextLede").textContent="";setNotice("nextNotice","");$("nextTally").innerHTML="";$("nextList").innerHTML=empty("Couldn't load the evening preview",nextDayError);return;}
+    if(!nextDay){$("nextLede").textContent="";setNotice("nextNotice","");$("nextTally").innerHTML="";$("nextList").innerHTML=empty("No evening preview yet","It's made at 4:00 PM on weekdays, after the market closes.");return;}
+    if(dataDate&&session&&dataDate>session){$("nextEyebrow").textContent="Evening preview";$("nextLede").textContent="";setNotice("nextNotice","");$("nextTally").innerHTML="";$("nextList").innerHTML=`<div class="empty"><strong>Today's morning guesses are out</strong>This preview was for the trading day after ${esc(shortDate(session))}, and the morning guesses for ${esc(shortDate(dataDate))} have replaced it. A new preview comes after 4:00 PM.<br><button class="link-btn" type="button" data-goto="today">See today's guesses →</button></div>`;return;}
+    setNotice("nextNotice",!stale?"":!isWeekend(sessionToday)&&!marketClosed&&session===prevWeekday(sessionToday)?`Made after the market closed on ${displayDate(session)}, as an early look at today.`:isWeekend(sessionToday)?`The market is closed at weekends. This evening preview is from ${displayDate(session)}.`:`This is the most recent evening preview, from ${displayDate(session)}. A new one is made at 4:00 PM on weekdays.`);
     const items=nextStocks();
     if(!items.length){$("nextLede").textContent="";$("nextTally").innerHTML="";$("nextList").innerHTML=empty("Nothing to look at this time",nextDay.message||`None of the 50 companies fell 1% or more on ${shortDate(session)}.`);return;}
     $("nextLede").textContent=`${plural(items.length,"big company","big companies")} fell 1% or more ${stale?`on ${shortDate(session)}`:"today"}. Here's a quick guess for the next trading day.`;
@@ -321,8 +349,22 @@
     $("resultsList").innerHTML=`<ul class="list">${rows.map(resultRow).join("")}</ul>`;}
 
   // ---------- Header, tabs, loading ----------
-  function renderClock(t,today){const open=weekday(today)>=1&&weekday(today)<=5&&t.minutes>=555&&t.minutes<930;const m=$("marketStatus");m.innerHTML=`<i></i>${open?"Market open":"Market closed"}`;m.classList.toggle("open",open);const h=t.hour%12||12;$("clockLabel").textContent=`${shortDate(today)} · ${h}:${String(t.minute).padStart(2,"0")} ${t.hour<12?"AM":"PM"} IST`;}
-  function selectTab(tab){document.querySelectorAll(".tab").forEach(b=>{const on=b.dataset.tab===tab;b.classList.toggle("active",on);if(b.setAttribute)b.setAttribute("aria-selected",String(on));});["today","results","next"].forEach(x=>$(x+"View").classList.toggle("hidden",x!==tab));try{localStorage.setItem("tab",tab);}catch(e){}}
+  // Which tab fits the time of day (IST): night → evening preview, 7 AM → today's guesses, 3:30 PM close → results.
+  const TAB_NAMES={today:"Today",results:"Results",next:"After close"};
+  function dayPhase(t,today){const m=t.minutes;
+    if(isWeekend(today))return{tab:"next",open:false,status:"Weekend",msg:"The market is closed for the weekend. Friday's evening preview looks ahead to Monday."};
+    if(m<420)return{tab:"next",open:false,status:"Market closed",msg:"The market hasn't opened yet. Last evening's preview is the latest look until the morning guesses arrive after 7 AM."};
+    if(m<555)return{tab:"today",open:false,status:"Opens 9:15 AM",msg:"The market opens at 9:15 AM. Here are today's morning guesses."};
+    if(m<930)return{tab:"today",open:true,status:"Market open",msg:"The market is open until 3:30 PM. Today's guesses are being put to the test."};
+    return{tab:"results",open:false,status:"Market closed",msg:m<960?"The market has closed. Today's results arrive around 4:00 PM.":"The market has closed. Here's how today's guesses did."};}
+  function syncNowGo(){const go=$("nowGo"),off=phaseTab&&activeTab!==phaseTab;go.textContent=off?`Go to ${TAB_NAMES[phaseTab]} →`:"";go.classList.toggle("hidden",!off);}
+  function renderClock(t,today){const p=dayPhase(t,today),m=$("marketStatus");m.innerHTML=`<i></i>${esc(p.status)}`;m.classList.toggle("open",p.open);
+    const h=t.hour%12||12;$("clockLabel").innerHTML=`${h}:${String(t.minute).padStart(2,"0")} ${t.hour<12?"AM":"PM"}<small>${esc(shortDate(today))} · IST</small>`;$("nowMsg").textContent=p.msg+" ";
+    const weekend=isWeekend(today);$("dayBar").classList.toggle("hidden",weekend);$("nowDot").setAttribute("style",`left:${(t.minutes/1440*100).toFixed(2)}%`);
+    document.querySelectorAll("[data-seg]").forEach(s=>s.classList.toggle("on",!weekend&&s.dataset.seg===p.tab));
+    // Land on the tab for this time of day, and move along when the time of day changes; a manual pick stays until then.
+    if(p.tab!==phaseTab){phaseTab=p.tab;selectTab(p.tab);}else syncNowGo();}
+  function selectTab(tab){activeTab=tab;document.querySelectorAll(".tab").forEach(b=>{const on=b.dataset.tab===tab;b.classList.toggle("active",on);if(b.setAttribute)b.setAttribute("aria-selected",String(on));});["today","results","next"].forEach(x=>$(x+"View").classList.toggle("hidden",x!==tab));syncNowGo();}
   function renderAll(){renderToday();renderResults();renderNext();}
   async function loadAll(){const t=istParts(),today=dateString(t);renderClock(t,today);if(loading)return;loading=true;
     try{const keys=await listResults();sessionToday=today;marketClosed=t.minutes>=960;
@@ -337,7 +379,8 @@
     finally{loading=false;}}
   $("reviewDateSelect").addEventListener("change",e=>{reviewChoice=e.target.value;const go=()=>loading?setTimeout(go,100):loadAll();go();});
   document.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>selectTab(b.dataset.tab)));
-  try{const saved=localStorage.getItem("tab");if(["today","results","next"].includes(saved))selectTab(saved);}catch(e){}
+  $("nextList").addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-goto]");if(b)selectTab(b.dataset.goto);});
+  $("nowGo").addEventListener("click",()=>{if(phaseTab)selectTab(phaseTab);});
   loadAll();setInterval(loadAll,CFG.refreshMs);
 </script>
 <script>
