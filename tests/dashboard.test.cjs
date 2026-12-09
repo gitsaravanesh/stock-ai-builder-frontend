@@ -80,7 +80,7 @@ test("uses latest report across listing pages and loads results from their own d
     requests.push(url);
     if (url.includes("list-type=2")) {
       return response(url.includes("continuation-token=")
-        ? { keys: ["2026/11/06/stock_ai_report.json", "2026/11/06/evaluation.json", "2026/11/10/stock_ai_report.json"] }
+        ? { keys: ["2026/11/06/stock_ai_report.json", "2026/11/05/evaluation.json", "2026/11/10/stock_ai_report.json"] }
         : { keys: ["2026/11/05/stock_ai_report.json", "2026/11/08/evaluation.json"], next: "next page" });
     }
     if (url.includes("stock_ai_report.json")) return response(REPORT);
@@ -95,7 +95,7 @@ test("uses latest report across listing pages and loads results from their own d
   assert.equal(requests.filter(url => url.includes("continuation-token=")).length, 1);
   assert.ok(requests.filter(url => url.includes("stock_ai_report.json")).every(url => url.includes("/2026/11/06/")));
   assert.ok(requests.some(url => url.includes("/2026/11/08/evaluation.json")));
-  assert.ok(!requests.some(url => url.includes("/2026/11/06/evaluation.json")));
+  assert.ok(!requests.some(url => url.includes("/2026/11/05/evaluation.json")));
 });
 
 test("prefers today's report and does not request absent optional files", async () => {
@@ -328,6 +328,36 @@ test("labels an older evening preview and shows an empty screen", async () => {
   assert.ok(app.shown("nextNotice"));
   assert.match(app.text("nextNotice"), day(6));
   assert.match(app.html("nextList"), /no names met the loss threshold/);
+});
+
+test("empties Today once the guesses have been checked, until the next morning", async () => {
+  const keys = ["2026/11/09/stock_ai_report.json", "2026/11/09/evaluation.json"];
+  const app = dashboard(async url => url.includes("list-type=2") ? response({ keys })
+    : url.includes("evaluation.json") ? response({ results: [{ ticker: "ABC.NS", direction_correct: true }] }) : response(REPORT));
+  app.afterClose();
+  await app.load();
+  assert.match(app.html("todayList"), /have been checked/);
+  assert.match(app.html("todayList"), /after 7 AM/);
+  assert.doesNotMatch(app.html("todayList"), /Abc Industries/);
+  assert.equal(app.html("todayTally"), "");
+  assert.ok(!app.shown("todayNotice"));
+  // Overnight, before the next morning's guesses: still empty.
+  app.context.istParts = () => ({ year: 2026, month: 11, day: 10, hour: 2, minute: 0, second: 0, minutes: 120 });
+  await app.load();
+  assert.match(app.html("todayList"), /have been checked/);
+  // Next morning's guesses arrive: shown again.
+  keys.push("2026/11/10/stock_ai_report.json");
+  app.context.istParts = () => ({ year: 2026, month: 11, day: 10, hour: 7, minute: 30, second: 0, minutes: 450 });
+  await app.load();
+  assert.match(app.html("todayList"), /Abc Industries/);
+});
+
+test("keeps Today's guesses before the 4:00 PM close even if results exist", async () => {
+  const app = dashboard(async url => url.includes("list-type=2")
+    ? response({ keys: ["2026/11/09/stock_ai_report.json", "2026/11/09/evaluation.json"] })
+    : response(REPORT));
+  await app.load();
+  assert.match(app.html("todayList"), /Abc Industries/);
 });
 
 test("says the market is closed at weekends", async () => {

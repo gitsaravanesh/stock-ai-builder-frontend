@@ -241,7 +241,7 @@
   const CFG={bucket:"saravanesh-stock-ai-results",region:"us-east-1",refreshMs:60000,files:{report:"stock_ai_report.json",evaluation:"evaluation.json",dataset:"stock_analysis_dataset.json",nextDay:"next_trading_day_report.json"}};
   const $=id=>document.getElementById(id);
   let report=null,evaluation=null,dataset=null,nextDay=null;
-  let dataDate=null,reviewDate=null,nextDayDate=null,sessionToday=null,nextDayError=null;
+  let dataDate=null,guessesChecked=false,reviewDate=null,nextDayDate=null,sessionToday=null,nextDayError=null;
   let reviewSkipped=null,reviewChoice="auto",reviewManual=false,marketClosed=false,loading=false,activeTab="today",phaseTab=null;
 
   // ---------- Dates (all Asia/Kolkata) ----------
@@ -306,7 +306,10 @@
   function todayStocks(){const snap={};for(const rec of arr(dataset)){const m=rec?.market_snapshot;if(rec?.ticker&&m)snap[rec.ticker]=m;}
     const rows=arr(report?.ranked_candidates||report?.candidates||report?.stocks);
     return rows.map(c=>{const m=snap[c.ticker]||{};return{name:c.company,ticker:c.ticker,prob:c.next_day_probability_positive_percent??c.probability,drop:m.change_percent??c.change_percent,price:m.current_close??c.close,priceLabel:"Last close",move:c.expected_next_day_move_percent,low:c.expected_range_low_percent,high:c.expected_range_high_percent,why:c.reasoning,helps:c.bullish_factors,hurts:c.bearish_factors,risk:c.key_risk,riskLevel:riskWord(c.risk_score),failed:!!c.error,error:c.error};}).sort(byDrop);}
-  function renderToday(){const stale=dataDate&&sessionToday&&dataDate<sessionToday,made=timeOf(report?.generated_at);
+  function renderToday(){
+    // Once the latest guesses have been checked they live in Results; Today stays empty until the next morning's guesses (7 AM).
+    if(report&&guessesChecked){$("todayEyebrow").textContent="Today's guesses";setNotice("todayNotice","");$("todayLede").textContent="";$("todayTally").innerHTML="";$("todayList").innerHTML=`<div class="empty"><strong>These guesses have been checked</strong>The guesses for ${esc(shortDate(dataDate))} have moved to Results. New guesses arrive after 7 AM on the next weekday.<br><button class="link-btn" type="button" data-goto="results">See how they did →</button></div>`;return;}
+    const stale=dataDate&&sessionToday&&dataDate<sessionToday,made=timeOf(report?.generated_at);
     $("todayEyebrow").textContent=!report?"Today's guesses":`${stale?`Latest guesses · ${shortDate(dataDate)}`:"Today's guesses"}${made?` · made ${made}`:""}`;
     setNotice("todayNotice",!stale?"":isWeekend(sessionToday)?`The market is closed at weekends. These are the latest guesses, from ${displayDate(dataDate)}.`:`There are no new guesses yet today, so these are from ${displayDate(dataDate)}.`);
     if(!report){$("todayLede").textContent="";$("todayTally").innerHTML="";$("todayList").innerHTML=empty("No guesses yet","Guesses are made each weekday morning before the market opens at 9:15 AM.");return;}
@@ -373,13 +376,13 @@
       const found=reviewManual?{date:reviewChoice,data:await getJson(reviewChoice,CFG.files.evaluation),skipped:null}:await findReview(keys,maxReview);
       const ndDate=latestFileDate(keys,CFG.files.nextDay,today);let r=null,ds=null,nd=null,ndErr=null;
       await Promise.all([chosen?getJson(chosen,CFG.files.report).then(v=>{r=v;}):null,chosen&&keys.has(objectName(chosen,CFG.files.dataset))?getJson(chosen,CFG.files.dataset).then(v=>{ds=v;}).catch(()=>{}):null,ndDate?getJson(ndDate,CFG.files.nextDay).then(v=>{nd=v;}).catch(e=>{ndErr=e.message;}):null]);
-      report=r;dataset=ds;dataDate=chosen;evaluation=found.data;reviewDate=found.date;reviewSkipped=found.skipped;nextDay=nd;nextDayDate=ndDate;nextDayError=ndErr;
+      report=r;dataset=ds;dataDate=chosen;guessesChecked=!!chosen&&chosen<=maxReview&&keys.has(objectName(chosen,CFG.files.evaluation));evaluation=found.data;reviewDate=found.date;reviewSkipped=found.skipped;nextDay=nd;nextDayDate=ndDate;nextDayError=ndErr;
       $("globalMessage").classList.toggle("hidden",true);$("globalMessage").innerHTML="";renderAll();}
     catch(e){console.error("Dashboard data load failed",e);$("globalMessage").innerHTML=`We couldn't load the latest data. Please try again in a minute.<small>${esc(e.message)}</small>`;$("globalMessage").classList.toggle("hidden",false);if(!report)renderAll();}
     finally{loading=false;}}
   $("reviewDateSelect").addEventListener("change",e=>{reviewChoice=e.target.value;const go=()=>loading?setTimeout(go,100):loadAll();go();});
   document.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>selectTab(b.dataset.tab)));
-  $("nextList").addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-goto]");if(b)selectTab(b.dataset.goto);});
+  ["nextList","todayList"].forEach(id=>$(id).addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-goto]");if(b)selectTab(b.dataset.goto);}));
   $("nowGo").addEventListener("click",()=>{if(phaseTab)selectTab(phaseTab);});
   loadAll();setInterval(loadAll,CFG.refreshMs);
 </script>
