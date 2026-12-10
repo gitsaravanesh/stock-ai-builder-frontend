@@ -2,7 +2,7 @@
 
 *Decode the market rhythm.*
 
-Static frontend for rthx (rthx.trade), the market recovery analysis dashboard. It is deployed to the S3 bucket `stock-ai-s3-web-page` in `us-east-1` by GitHub Actions.
+Static frontend for rthx (rthx.trade), the market recovery analysis dashboard. It is deployed to the S3 bucket `rthx.trade` in `us-east-1` by GitHub Actions.
 
 ## Repository layout
 
@@ -44,7 +44,7 @@ The bucket must be in `us-east-1` and have static website hosting enabled. Run f
 
 ```bash
 aws s3api put-bucket-website \
-  --bucket stock-ai-s3-web-page \
+  --bucket rthx.trade \
   --website-configuration '{"IndexDocument":{"Suffix":"index.html"},"ErrorDocument":{"Key":"index.html"}}' \
   --region us-east-1
 ```
@@ -60,7 +60,7 @@ For direct S3 website endpoint access, the site objects must be publicly readabl
       "Effect": "Allow",
       "Principal": "*",
       "Action": "s3:GetObject",
-      "Resource": "arn:aws:s3:::stock-ai-s3-web-page/*"
+      "Resource": "arn:aws:s3:::rthx.trade/*"
     }
   ]
 }
@@ -116,13 +116,13 @@ Attach this inline policy to the role. It allows deployment only to this website
       "Sid": "ListWebsiteBucket",
       "Effect": "Allow",
       "Action": ["s3:ListBucket"],
-      "Resource": "arn:aws:s3:::stock-ai-s3-web-page"
+      "Resource": "arn:aws:s3:::rthx.trade"
     },
     {
       "Sid": "ManageWebsiteObjects",
       "Effect": "Allow",
       "Action": ["s3:PutObject", "s3:DeleteObject"],
-      "Resource": "arn:aws:s3:::stock-ai-s3-web-page/*"
+      "Resource": "arn:aws:s3:::rthx.trade/*"
     }
   ]
 }
@@ -149,7 +149,7 @@ No AWS access key or secret access key is needed.
 The website endpoint is:
 
 ```text
-http://stock-ai-s3-web-page.s3-website-us-east-1.amazonaws.com
+http://rthx.trade.s3-website-us-east-1.amazonaws.com
 ```
 
 ## 5. Allow the browser to read the existing results bucket
@@ -192,7 +192,11 @@ In the results bucket's CORS configuration, allow the actual website origin, for
   {
     "AllowedHeaders": ["*"],
     "AllowedMethods": ["GET", "HEAD"],
-    "AllowedOrigins": ["http://stock-ai-s3-web-page.s3-website-us-east-1.amazonaws.com"],
+    "AllowedOrigins": [
+      "https://rthx.trade",
+      "http://rthx.trade",
+      "http://rthx.trade.s3-website-us-east-1.amazonaws.com"
+    ],
     "ExposeHeaders": ["ETag"],
     "MaxAgeSeconds": 3000
   }

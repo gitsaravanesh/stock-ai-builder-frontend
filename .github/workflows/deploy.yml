@@ -44,13 +44,13 @@ jobs:
 
       - name: Deploy website to S3
         run: |
-          aws s3 sync site/ s3://stock-ai-s3-web-page/ \
+          aws s3 sync site/ s3://rthx.trade/ \
             --delete \
             --only-show-errors \
             --cache-control "public,max-age=300"
 
       - name: Verify deployment
         run: |
-          aws s3 ls s3://stock-ai-s3-web-page/ --recursive
+          aws s3 ls s3://rthx.trade/ --recursive
 
           echo "rthx website deployment completed successfully!"
