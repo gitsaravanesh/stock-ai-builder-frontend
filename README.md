@@ -2,7 +2,7 @@
 
 *Decode the market rhythm.*
 
-Static frontend for rthx (rthx.trade), the market recovery analysis dashboard. It is deployed to the S3 bucket `rthx.trade` in `us-east-1` by GitHub Actions.
+Static frontend for rthx (rthx.trade), the market recovery analysis dashboard. It is deployed to the S3 bucket `rthx.trade` in `ap-south-1` (Mumbai) by GitHub Actions.
 
 ## Repository layout
 
@@ -40,13 +40,13 @@ The dashboard is written for people with no trading background. It uses plain wo
 
 ## 1. Create/configure the website bucket
 
-The bucket must be in `us-east-1` and have static website hosting enabled. Run from an AWS CLI profile with permission to configure the bucket:
+The bucket must be in `ap-south-1` (Mumbai) and have static website hosting enabled. Run from an AWS CLI profile with permission to configure the bucket:
 
 ```bash
 aws s3api put-bucket-website \
   --bucket rthx.trade \
   --website-configuration '{"IndexDocument":{"Suffix":"index.html"},"ErrorDocument":{"Key":"index.html"}}' \
-  --region us-east-1
+  --region ap-south-1
 ```
 
 For direct S3 website endpoint access, the site objects must be publicly readable. If using this approach, turn off **Block all public access** for this website bucket, then apply this bucket policy:
@@ -149,7 +149,7 @@ No AWS access key or secret access key is needed.
 The website endpoint is:
 
 ```text
-http://rthx.trade.s3-website-us-east-1.amazonaws.com
+http://rthx.trade.s3-website.ap-south-1.amazonaws.com
 ```
 
 ## 5. Allow the browser to read the existing results bucket
@@ -195,7 +195,7 @@ In the results bucket's CORS configuration, allow the actual website origin, for
     "AllowedOrigins": [
       "https://rthx.trade",
       "http://rthx.trade",
-      "http://rthx.trade.s3-website-us-east-1.amazonaws.com"
+      "http://rthx.trade.s3-website.ap-south-1.amazonaws.com"
     ],
     "ExposeHeaders": ["ETag"],
     "MaxAgeSeconds": 3000
