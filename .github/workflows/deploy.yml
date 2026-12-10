@@ -1,5 +1,5 @@
 
-name: Deploy Stock-AI UI to S3
+name: Deploy rthx UI to S3
 
 on:
   push:
@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   deploy:
-    name: Deploy Stock-AI Website
+    name: Deploy rthx Website
     runs-on: ubuntu-latest
 
     steps:
@@ -53,4 +53,4 @@ jobs:
         run: |
           aws s3 ls s3://stock-ai-s3-web-page/ --recursive
 
-          echo "Stock-AI website deployment completed successfully!"
+          echo "rthx website deployment completed successfully!"

@@ -1,6 +1,8 @@
-# Stock-AI Web Dashboard
+# rthx
 
-Static frontend for the Stock-AI recovery analysis dashboard. It is deployed to the S3 bucket `stock-ai-s3-web-page` in `us-east-1` by GitHub Actions.
+*Decode the market rhythm.*
+
+Static frontend for rthx (rthx.trade), the market recovery analysis dashboard. It is deployed to the S3 bucket `stock-ai-s3-web-page` in `us-east-1` by GitHub Actions.
 
 ## Repository layout
 
@@ -141,7 +143,7 @@ No AWS access key or secret access key is needed.
 
 1. Push this repository to GitHub, using `main` as the default branch.
 2. Add the `AWS_ROLE_ARN` repository secret.
-3. Push a change under `site/`, or manually run **Actions → Deploy Stock-AI UI to S3 → Run workflow**.
+3. Push a change under `site/`, or manually run **Actions → Deploy rthx UI to S3 → Run workflow**.
 4. Check the workflow run. It syncs `site/` to the bucket root and removes deleted site files (`--delete`).
 
 The website endpoint is:
