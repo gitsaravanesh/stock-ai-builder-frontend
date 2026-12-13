@@ -11,9 +11,26 @@ stock-ai-web-ui/
 ├── .github/workflows/deploy.yml  # GitHub Actions → AWS S3 deployment
 ├── site/
 │   ├── index.html                # Dashboard application
-│   └── assets/dashboard-preview.png
+│   ├── favicon.*, icon-*.png,    # Favicons, app icons, manifest and link-preview
+│   │   site.webmanifest,         #   image, copied unchanged from the brand kit's
+│   │   og-image-1200x630.png     #   04_Website folder
+│   └── assets/
+│       ├── brand/                # Logo SVGs from the brand kit (02_Logos)
+│       └── dashboard-preview.png
 └── README.md
 ```
+
+## Brand
+
+The site follows the rthx brand guidelines (v1.0, December 2026):
+
+- **Logo:** the header uses the supplied horizontal logo (colour on the light theme, reversed on the dark theme), and the footer uses the simplified icon. The wordmark is artwork. Never retype "rthx" in a font to stand in for it.
+- **Type:** Jost from Google Fonts, Regular 400 for body text and Medium 500 for headings.
+- **Colour:** Market Slate, Signal Blue and Rhythm Red, with the supporting tones. Light theme uses Cloud `#F4F5F8` as the background; dark theme uses Night `#0F1218`, Snow and Fog, and Blue Bright for blue.
+- **Up and down:** like the logo's wicks, blue means a rise and red means a fall, so the dashboard uses blue for "up" and red for "down", not green.
+- **Candle motif:** the current-time marker on the day strip and the right/missed marks on the Results scorecard are drawn as small candles.
+
+To update the logos or icons, copy the new files over the same names from the brand kit.
 
 ## Dashboard behaviour
 
