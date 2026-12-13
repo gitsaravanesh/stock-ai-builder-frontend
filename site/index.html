@@ -170,6 +170,7 @@
       .res .mark{grid-column:2;grid-row:2/4;align-self:center}
       .scorecard{gap:14px;padding:16px}
       .score-big{font-size:38px}
+      .drop{flex:0 1 auto;max-width:50%;white-space:normal;text-align:right;line-height:1.3;border-radius:12px}
     }
     @media (prefers-reduced-motion:no-preference){.fill{transition:width .4s ease}}
   </style>
@@ -300,7 +301,7 @@
       const cols=helps.length||hurts.length?`<div class="why-cols">${helps.length?`<div><h4>Could help</h4><ul>${helps.map(x=>`<li>${esc(x)}</li>`).join("")}</ul></div>`:""}${hurts.length?`<div><h4>Could hurt</h4><ul>${hurts.map(x=>`<li>${esc(x)}</li>`).join("")}</ul></div>`:""}</div>`:"";
       const whyInner=`${s.why?`<p>${esc(s.why)}</p>`:""}${cols}${s.risk?`<h4>Biggest risk</h4><p>${esc(s.risk)}</p>`:""}${s.riskLevel?`<p class="risk">Overall risk: <b>${esc(s.riskLevel)}</b></p>`:""}${s.note?`<p>${esc(s.note)}</p>`:""}`;
       body=`<div class="call ${l.tone}"><span aria-hidden="true">${l.arrow}</span>${esc(l.label)}</div>${meter}${priceLine}${range}${whyInner.trim()?`<details class="why"><summary>Why?</summary><div class="why-body">${whyInner}</div></details>`:""}`;}
-    const dropChip=drop==null?"":`<span class="drop${drop>0?" rose":""}">${drop<0?"▼ Fell":drop>0?"▲ Rose":"Flat"} ${drop?pctAbs(drop):""}</span>`;
+    const dropChip=drop==null?"":`<span class="drop${drop>0?" rose":""}">${drop<0?"▼ Last Trading Session Fell":drop>0?"▲ Last Trading Session Rose":"Last Trading Session Flat"} ${drop?pctAbs(drop):""}</span>`;
     return `<li class="stock"><div class="stock-head"><div><h3>${esc(shortName(s.name,s.ticker))}</h3><span class="tick">${esc(shortTicker(s.ticker))}</span></div>${dropChip}</div>${body}</li>`;}
   function tally(list){const c={up:0,even:0,down:0};for(const s of list){if(s.failed)continue;const k=lean(s.prob).key;if(k in c)c[k]++;}return [c.up?`<span class="chip up">↗ ${c.up} leaning up</span>`:"",c.even?`<span class="chip even">↔ ${c.even} too close to call</span>`:"",c.down?`<span class="chip down">↘ ${c.down} leaning down</span>`:""].join("");}
   function isWeekend(date){const d=weekday(date);return d===0||d===6;}

@@ -124,7 +124,7 @@ test("shows morning guesses in plain words with prices, sorted by biggest drop",
   assert.match(list, /ABC</);
   assert.match(list, /Leaning up/);
   assert.match(list, /Too close to call/);
-  assert.match(list, /▼ Fell 3\.50%/);
+  assert.match(list, /▼ Last Trading Session Fell 3\.50%/);
   assert.match(list, /62%/);
   assert.match(list, /Last close <b>₹200\.00<\/b>.*best guess <b>₹202\.00<\/b>/);
   assert.match(list, /between ₹198\.00 and ₹204\.00/);
