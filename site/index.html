@@ -405,12 +405,12 @@
   // ---------- Results (evaluation) ----------
   function fillReviewDates(dates){const sel=$("reviewDateSelect"),want=reviewChoice;sel.innerHTML=`<option value="auto">Latest</option>`+dates.map(d=>`<option value="${d}">${esc(displayDate(d))}</option>`).join("");sel.value=dates.includes(want)?want:"auto";if(sel.value==="auto")reviewChoice="auto";}
   function resultRow(r){const l=callOf(r.predicted_direction,r.positive_probability_percent),said=l.label,right=callRight(r);
-    const prob=num(r.positive_probability_percent),ret=num(r.actual_return_percent);
+    const move=num(r.expected_move_percent),ret=num(r.actual_return_percent);
     let did,mark;
     if(isError(r)){did=`<b>—</b>Price not available`;mark=`<span class="mark none" title="${esc(r.error||"")}">Couldn't check</span>`;}
     else{did=ret==null?`<b>—</b>`:`<b class="${ret>0?"up":ret<0?"down":""}">${ret>0?"Rose":ret<0?"Fell":"No change"}${ret?` ${pctAbs(ret)}`:""}</b>${num(r.actual_close)!=null?`Closed at ${rupee(r.actual_close)}`:""}`;
       mark=right===true?`<span class="mark hit">✓ Right</span>`:right===false?`<span class="mark miss">✗ Missed</span>`:`<span class="mark none">${l.key==="flat"?"No call":"Flat"}</span>`;}
-    return `<li class="res"><div class="res-name">${esc(shortName(r.company,r.ticker))}<span class="tick">${esc(shortTicker(r.ticker))}</span></div><div class="res-col">We said<b>${esc(said)}</b>${prob!=null?`${Math.round(prob)}% chance of rising`:""}</div><div class="res-col">What happened${did}</div>${mark}</li>`;}
+    return `<li class="res"><div class="res-name">${esc(shortName(r.company,r.ticker))}<span class="tick">${esc(shortTicker(r.ticker))}</span></div><div class="res-col">We said<b>${esc(said)}</b>${move!=null?`Expected ${pctSigned(move)} change`:""}</div><div class="res-col">What happened${did}</div>${mark}</li>`;}
   function renderResults(){const rows=reviewRows(evaluation),checked=rows.filter(r=>!isError(r)&&typeof callRight(r)==="boolean"),right=checked.filter(r=>callRight(r)).length;
     const ranged=rows.filter(r=>!isError(r)&&typeof r.inside_expected_range==="boolean"),inRange=ranged.filter(r=>r.inside_expected_range).length;
     $("resultsEyebrow").textContent=reviewDate?`Results · ${shortDate(reviewDate)}`:"Results";
