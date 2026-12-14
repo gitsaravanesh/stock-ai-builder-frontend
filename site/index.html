@@ -332,15 +332,29 @@
   function shortTicker(t){return String(t||"").replace(/\.NS$/i,"");}
   function plural(n,one,many){return `${n} ${n===1?one:many}`;}
 
-  // Probability -> plain words. Near 50% is honestly a toss-up.
-  function lean(p){const n=num(p);if(n==null)return{key:"none",tone:"even",label:"No guess",arrow:"•"};if(n>=65)return{key:"up",tone:"up",label:"Likely to rise",arrow:"▲"};if(n>=55)return{key:"up",tone:"up",label:"Leaning up",arrow:"↗"};if(n>45)return{key:"even",tone:"even",label:"Too close to call",arrow:"↔"};if(n>35)return{key:"down",tone:"down",label:"Leaning down",arrow:"↘"};return{key:"down",tone:"down",label:"Likely to fall",arrow:"▼"};}
+  // The call comes only from predicted_direction (UP/DOWN/FLAT; older files say POSITIVE/NEGATIVE).
+  // The probability just sets how strong the words are, so the label can never contradict the direction.
+  function dirKey(d){const s=String(d||"").toUpperCase();return s==="UP"||s==="POSITIVE"?"up":s==="DOWN"||s==="NEGATIVE"?"down":s==="FLAT"?"flat":null;}
+  function moveDir(m){const n=num(m);if(n==null)return null;const r=Math.round(n*100)/100;return r>0?"UP":r<0?"DOWN":"FLAT";}
+  // Reports from before the fix may carry a direction worked out from the probability (POSITIVE/NEGATIVE)
+  // or none at all; for those, the expected move decides.
+  function reportDir(c){const d=String(c?.predicted_direction||"").toUpperCase();return ["UP","DOWN","FLAT"].includes(d)?d:moveDir(c?.expected_next_day_move_percent)??(d||null);}
+  function callOf(dir,p){const k=dirKey(dir),n=num(p),close=n!=null&&n>=48&&n<=52;
+    if(k==="up")return{key:"up",tone:"up",label:close?"Too close to call, leaning up":n!=null&&n>=65?"Likely to rise":"Leaning up",arrow:!close&&n!=null&&n>=65?"▲":"↗"};
+    if(k==="down")return{key:"down",tone:"down",label:close?"Too close to call, leaning down":n!=null&&n<=35?"Likely to fall":"Leaning down",arrow:!close&&n!=null&&n<=35?"▼":"↘"};
+    if(k==="flat")return{key:"flat",tone:"even",label:"No call (flat)",arrow:"↔"};
+    return{key:"none",tone:"even",label:"No guess",arrow:"•"};}
+  // Right/Missed from the same predicted_direction the label uses. null = not scored.
+  function callRight(r){const k=dirKey(r.predicted_direction),ret=num(r.actual_return_percent);
+    if(k==null||ret==null)return typeof r.direction_correct==="boolean"?r.direction_correct:null;
+    if(k==="flat"||ret===0)return null;return (k==="up")===(ret>0);}
   function riskWord(v){const n=num(v);return n==null?null:n<35?"Low":n<65?"Medium":"High";}
   function empty(title,desc){return `<div class="empty"><strong>${esc(title)}</strong>${esc(desc)}</div>`;}
   function setNotice(id,text){$(id).textContent=text||"";$(id).classList.toggle("hidden",!text);}
 
   // ---------- Shared stock card ----------
-  // s = {name,ticker,prob,drop,price,priceLabel,move,low,high,why,helps,hurts,risk,riskLevel,failed,error}
-  function stockCard(s){const l=lean(s.prob),drop=num(s.drop);let body;
+  // s = {name,ticker,dir,prob,drop,price,priceLabel,move,low,high,why,helps,hurts,risk,riskLevel,failed,error}
+  function stockCard(s){const l=callOf(s.dir,s.prob),drop=num(s.drop);let body;
     if(s.failed){body=`<p class="nocall">We couldn't make a guess for this one.${s.error?`<small>${esc(s.error)}</small>`:""}</p>`;}
     else{const p=num(s.prob),price=num(s.price),move=num(s.move),low=num(s.low),high=num(s.high),at=pc=>price*(1+pc/100);
       const meter=p==null?"":`<div class="meter" role="img" aria-label="${Math.round(p)}% chance it closes higher"><div class="meter-text"><span>Chance it closes higher</span><b>${Math.round(p)}%</b></div><div class="track"><span class="fill ${l.tone}" style="width:${Math.max(0,Math.min(100,p))}%"></span><i class="half"></i></div><div class="meter-scale"><span>0%</span><span>50/50</span><span>100%</span></div></div>`;
@@ -352,7 +366,7 @@
       body=`<div class="call ${l.tone}"><span aria-hidden="true">${l.arrow}</span>${esc(l.label)}</div>${meter}${priceLine}${range}${whyInner.trim()?`<details class="why"><summary>Why?</summary><div class="why-body">${whyInner}</div></details>`:""}`;}
     const dropChip=drop==null?"":`<span class="drop${drop>0?" rose":""}">${drop<0?"▼ Last Trading Session Fell":drop>0?"▲ Last Trading Session Rose":"Last Trading Session Flat"} ${drop?pctAbs(drop):""}</span>`;
     return `<li class="stock"><div class="stock-head"><div><h3>${esc(shortName(s.name,s.ticker))}</h3><span class="tick">${esc(shortTicker(s.ticker))}</span></div>${dropChip}</div>${body}</li>`;}
-  function tally(list){const c={up:0,even:0,down:0};for(const s of list){if(s.failed)continue;const k=lean(s.prob).key;if(k in c)c[k]++;}return [c.up?`<span class="chip up">↗ ${c.up} leaning up</span>`:"",c.even?`<span class="chip even">↔ ${c.even} too close to call</span>`:"",c.down?`<span class="chip down">↘ ${c.down} leaning down</span>`:""].join("");}
+  function tally(list){const c={up:0,flat:0,down:0};for(const s of list){if(s.failed)continue;const k=callOf(s.dir,s.prob).key;if(k in c)c[k]++;}return [c.up?`<span class="chip up">↗ ${c.up} leaning up</span>`:"",c.flat?`<span class="chip even">↔ ${c.flat} no call</span>`:"",c.down?`<span class="chip down">↘ ${c.down} leaning down</span>`:""].join("");}
   function isWeekend(date){const d=weekday(date);return d===0||d===6;}
   function prevWeekday(date){let d=shiftDate(date,-1);while(isWeekend(d))d=shiftDate(d,-1);return d;}
   function byDrop(a,b){return (num(a.drop)??0)-(num(b.drop)??0);}
@@ -361,7 +375,7 @@
   // ---------- Today (morning report) ----------
   function todayStocks(){const snap={};for(const rec of arr(dataset)){const m=rec?.market_snapshot;if(rec?.ticker&&m)snap[rec.ticker]=m;}
     const rows=arr(report?.ranked_candidates||report?.candidates||report?.stocks);
-    return rows.map(c=>{const m=snap[c.ticker]||{};return{name:c.company,ticker:c.ticker,prob:c.next_day_probability_positive_percent??c.probability,drop:m.change_percent??c.change_percent,price:m.current_close??c.close,priceLabel:"Last close",move:c.expected_next_day_move_percent,low:c.expected_range_low_percent,high:c.expected_range_high_percent,why:c.reasoning,helps:c.bullish_factors,hurts:c.bearish_factors,risk:c.key_risk,riskLevel:riskWord(c.risk_score),failed:!!c.error,error:c.error};}).sort(byDrop);}
+    return rows.map(c=>{const m=snap[c.ticker]||{};return{name:c.company,ticker:c.ticker,dir:reportDir(c),prob:c.next_day_probability_positive_percent??c.probability,drop:m.change_percent??c.change_percent,price:m.current_close??c.close,priceLabel:"Last close",move:c.expected_next_day_move_percent,low:c.expected_range_low_percent,high:c.expected_range_high_percent,why:c.reasoning,helps:c.bullish_factors,hurts:c.bearish_factors,risk:c.key_risk,riskLevel:riskWord(c.risk_score),failed:!!c.error,error:c.error};}).sort(byDrop);}
   function renderToday(){
     // Once the latest guesses have been checked they live in Results; Today stays empty until the next morning's guesses (7 AM).
     if(report&&guessesChecked){$("todayEyebrow").textContent="Today's guesses";setNotice("todayNotice","");$("todayLede").textContent="";$("todayTally").innerHTML="";$("todayList").innerHTML=`<div class="empty"><strong>These guesses have been checked</strong>The guesses for ${esc(shortDate(dataDate))} have moved to Results. New guesses arrive after 7 AM on the next weekday.<br><button class="link-btn" type="button" data-goto="results">See how they did →</button></div>`;return;}
@@ -369,13 +383,14 @@
     $("todayEyebrow").textContent=!report?"Today's guesses":`${stale?`Latest guesses · ${shortDate(dataDate)}`:"Today's guesses"}${made?` · made ${made}`:""}`;
     setNotice("todayNotice",!stale?"":isWeekend(sessionToday)?`The market is closed at weekends. These are the latest guesses, from ${displayDate(dataDate)}.`:`There are no new guesses yet today, so these are from ${displayDate(dataDate)}.`);
     if(!report){$("todayLede").textContent="";$("todayTally").innerHTML="";$("todayList").innerHTML=empty("No guesses yet","Guesses are made each weekday morning before the market opens at 9:15 AM.");return;}
+    if(report.status==="ERROR"){$("todayLede").textContent="";$("todayTally").innerHTML="";$("todayList").innerHTML=empty("This morning's guesses were held back","The price data looked out of date, so no guesses were published rather than risk showing the wrong day's stocks.");return;}
     const items=todayStocks();
     if(!items.length){$("todayLede").textContent="";$("todayTally").innerHTML="";$("todayList").innerHTML=empty("Nothing to guess this time",report.message||"None of the 50 companies fell 1% or more in the previous session.");return;}
     $("todayLede").textContent=`${plural(items.length,"big company","big companies")} fell 1% or more in the previous session. Here's what the AI expects by ${stale?`the close on ${shortDate(dataDate)}`:"today's close"}.`;
     $("todayTally").innerHTML=tally(items);$("todayList").innerHTML=list(items);}
 
   // ---------- Tomorrow (next-day report) ----------
-  function nextStocks(){return arr(nextDay?.candidates).map(c=>({name:c.company,ticker:c.ticker,prob:c.probability_positive_percent,drop:c.change_percent,price:c.close,priceLabel:"Closed at",move:c.expected_next_day_move_percent,low:c.expected_range_low_percent,high:c.expected_range_high_percent,why:c.reason,risk:c.key_risk,note:"This preview uses past price patterns only, not news.",failed:!!(c.status&&c.status!=="SUCCESS")||num(c.probability_positive_percent)==null,error:c.error})).sort(byDrop);}
+  function nextStocks(){return arr(nextDay?.candidates).map(c=>({name:c.company,ticker:c.ticker,dir:reportDir(c),prob:c.probability_positive_percent,drop:c.change_percent,price:c.close,priceLabel:"Closed at",move:c.expected_next_day_move_percent,low:c.expected_range_low_percent,high:c.expected_range_high_percent,why:c.reason,risk:c.key_risk,note:"This preview uses past price patterns only, not news.",failed:!!(c.status&&c.status!=="SUCCESS")||num(c.probability_positive_percent)==null,error:c.error})).sort(byDrop);}
   function renderNext(){const session=nextDay?.session_date||nextDayDate,stale=session&&sessionToday&&session<sessionToday,made=timeOf(nextDay?.generated_at);
     $("nextEyebrow").textContent=nextDay?`Evening preview · ${shortDate(session)}${made?` · made ${made}`:""}`:"Evening preview";
     if(nextDayError){$("nextLede").textContent="";setNotice("nextNotice","");$("nextTally").innerHTML="";$("nextList").innerHTML=empty("Couldn't load the evening preview",nextDayError);return;}
@@ -389,22 +404,21 @@
 
   // ---------- Results (evaluation) ----------
   function fillReviewDates(dates){const sel=$("reviewDateSelect"),want=reviewChoice;sel.innerHTML=`<option value="auto">Latest</option>`+dates.map(d=>`<option value="${d}">${esc(displayDate(d))}</option>`).join("");sel.value=dates.includes(want)?want:"auto";if(sel.value==="auto")reviewChoice="auto";}
-  function resultRow(r){const l=lean(r.positive_probability_percent),dir=String(r.predicted_direction||"").toUpperCase();
-    let said=l.label;if(l.key==="even"&&(dir==="POSITIVE"||dir==="NEGATIVE"))said+=`, slightly ${dir==="POSITIVE"?"up":"down"}`;else if(l.key==="none"&&dir)said=dir==="POSITIVE"?"Up":dir==="NEGATIVE"?"Down":dir;
+  function resultRow(r){const l=callOf(r.predicted_direction,r.positive_probability_percent),said=l.label,right=callRight(r);
     const prob=num(r.positive_probability_percent),ret=num(r.actual_return_percent);
     let did,mark;
     if(isError(r)){did=`<b>—</b>Price not available`;mark=`<span class="mark none" title="${esc(r.error||"")}">Couldn't check</span>`;}
     else{did=ret==null?`<b>—</b>`:`<b class="${ret>0?"up":ret<0?"down":""}">${ret>0?"Rose":ret<0?"Fell":"No change"}${ret?` ${pctAbs(ret)}`:""}</b>${num(r.actual_close)!=null?`Closed at ${rupee(r.actual_close)}`:""}`;
-      mark=r.direction_correct===true?`<span class="mark hit">✓ Right</span>`:r.direction_correct===false?`<span class="mark miss">✗ Missed</span>`:`<span class="mark none">Flat</span>`;}
+      mark=right===true?`<span class="mark hit">✓ Right</span>`:right===false?`<span class="mark miss">✗ Missed</span>`:`<span class="mark none">${l.key==="flat"?"No call":"Flat"}</span>`;}
     return `<li class="res"><div class="res-name">${esc(shortName(r.company,r.ticker))}<span class="tick">${esc(shortTicker(r.ticker))}</span></div><div class="res-col">We said<b>${esc(said)}</b>${prob!=null?`${Math.round(prob)}% chance of rising`:""}</div><div class="res-col">What happened${did}</div>${mark}</li>`;}
-  function renderResults(){const rows=reviewRows(evaluation),checked=rows.filter(r=>!isError(r)&&typeof r.direction_correct==="boolean"),right=checked.filter(r=>r.direction_correct).length;
+  function renderResults(){const rows=reviewRows(evaluation),checked=rows.filter(r=>!isError(r)&&typeof callRight(r)==="boolean"),right=checked.filter(r=>callRight(r)).length;
     const ranged=rows.filter(r=>!isError(r)&&typeof r.inside_expected_range==="boolean"),inRange=ranged.filter(r=>r.inside_expected_range).length;
     $("resultsEyebrow").textContent=reviewDate?`Results · ${shortDate(reviewDate)}`:"Results";
     $("resultsLede").textContent=reviewDate?`Each guess compared with the actual closing price on ${displayDate(reviewDate)}.`:"";
     const notes=[];if(!reviewManual&&reviewSkipped&&reviewDate&&reviewSkipped>reviewDate)notes.push(`${displayDate(reviewSkipped)} had no results we could check, so this shows an earlier day.`);if(!marketClosed&&!reviewManual&&sessionToday&&!isWeekend(sessionToday))notes.push("Today's results appear after 4:00 PM.");setNotice("resultsNotice",notes.join(" "));
     if(!evaluation||!rows.length){$("resultsScore").innerHTML="";$("resultsList").innerHTML=empty("No results yet",marketClosed?"Results appear here once guesses have been checked.":"Today's results appear after the market closes, around 4:00 PM.");return;}
     const rangeText=ranged.length?(inRange===ranged.length?(ranged.length===1?"The price stayed within the expected range.":`All ${ranged.length} stayed within the expected price range.`):`${inRange} of ${ranged.length} stayed within the expected price range.`):"";
-    $("resultsScore").innerHTML=checked.length?`<div class="scorecard"><div class="score-big">${right}<span> of ${checked.length}</span></div><div><p class="score-label">${checked.length===1?"call was right":"calls were right"}</p><div class="dots" aria-hidden="true">${checked.map(r=>`<i class="${r.direction_correct?"hit":"miss"}"></i>`).join("")}</div>${rangeText?`<p class="score-note">${esc(rangeText)}</p>`:""}</div></div>`:empty("Nothing could be checked","None of the guesses for this day could be compared with a closing price.");
+    $("resultsScore").innerHTML=checked.length?`<div class="scorecard"><div class="score-big">${right}<span> of ${checked.length}</span></div><div><p class="score-label">${checked.length===1?"call was right":"calls were right"}</p><div class="dots" aria-hidden="true">${checked.map(r=>`<i class="${callRight(r)?"hit":"miss"}"></i>`).join("")}</div>${rangeText?`<p class="score-note">${esc(rangeText)}</p>`:""}</div></div>`:empty("Nothing could be checked","None of the guesses for this day could be compared with a closing price.");
     $("resultsList").innerHTML=`<ul class="list">${rows.map(resultRow).join("")}</ul>`;}
 
   // ---------- Header, tabs, loading ----------

@@ -67,7 +67,7 @@ function response(data, status = 200) {
 
 const REPORT = { generated_at: "2026-11-09T07:30:54+05:30", ranked_candidates: [
   { ticker: "ABC.NS", company: "Abc Industries Limited", next_day_probability_positive_percent: 62, expected_next_day_move_percent: 1, expected_range_low_percent: -1, expected_range_high_percent: 2, risk_score: 70, reasoning: "Fell on <b>sector</b> news", bullish_factors: ["Cheap"], bearish_factors: ["Debt"], key_risk: "Weak market" },
-  { ticker: "XYZ.NS", company: "Xyz Ltd", next_day_probability_positive_percent: 50 }
+  { ticker: "XYZ.NS", company: "Xyz Ltd", next_day_probability_positive_percent: 50, expected_next_day_move_percent: -0.2, predicted_direction: "DOWN" }
 ] };
 const DATASET = [
   { ticker: "ABC.NS", market_snapshot: { change_percent: -1.2, current_close: 200 } },
@@ -123,7 +123,7 @@ test("shows morning guesses in plain words with prices, sorted by biggest drop",
   assert.doesNotMatch(list, /Limited|Ltd/);
   assert.match(list, /ABC</);
   assert.match(list, /Leaning up/);
-  assert.match(list, /Too close to call/);
+  assert.match(list, /Too close to call, leaning down/);
   assert.match(list, /▼ Last Trading Session Fell 3\.50%/);
   assert.match(list, /62%/);
   assert.match(list, /Last close <b>₹200\.00<\/b>.*best guess <b>₹202\.00<\/b>/);
@@ -132,21 +132,40 @@ test("shows morning guesses in plain words with prices, sorted by biggest drop",
   assert.match(list, /Could help.*Cheap/);
   assert.match(list, /Could hurt.*Debt/);
   assert.match(list, /Overall risk: <b>High<\/b>/);
-  assert.match(app.html("todayTally"), /1 leaning up.*1 too close to call/);
-  assert.doesNotMatch(app.html("todayTally"), /leaning down/);
+  assert.match(app.html("todayTally"), /1 leaning up.*1 leaning down/);
+  assert.doesNotMatch(app.html("todayTally"), /no call/);
   assert.match(app.text("todayLede"), /^2 big companies fell/);
 });
 
-test("maps probabilities to plain words", () => {
+test("words come from predicted_direction; the probability only sets their strength", () => {
   const app = dashboard(async () => response({ keys: [] }));
-  const label = p => vm.runInContext(`lean(${JSON.stringify(p)}).label`, app.context);
-  assert.equal(label(80), "Likely to rise");
-  assert.equal(label(55), "Leaning up");
-  assert.equal(label(51), "Too close to call");
-  assert.equal(label(46), "Too close to call");
-  assert.equal(label(45), "Leaning down");
-  assert.equal(label(20), "Likely to fall");
-  assert.equal(label(null), "No guess");
+  const label = (d, p) => vm.runInContext(`callOf(${JSON.stringify(d)},${JSON.stringify(p)}).label`, app.context);
+  assert.equal(label("UP", 80), "Likely to rise");
+  assert.equal(label("UP", 55), "Leaning up");
+  assert.equal(label("UP", 52), "Too close to call, leaning up");
+  assert.equal(label("DOWN", 48), "Too close to call, leaning down");
+  assert.equal(label("DOWN", 45), "Leaning down");
+  assert.equal(label("DOWN", 20), "Likely to fall");
+  // "Too close to call" only between 48% and 52%.
+  assert.equal(label("UP", 53), "Leaning up");
+  assert.equal(label("DOWN", 47), "Leaning down");
+  // A conflicting old row (55% with a -1.5% move) still follows the direction.
+  assert.equal(label("DOWN", 55), "Leaning down");
+  assert.equal(label("NEGATIVE", 62), "Leaning down");
+  assert.equal(label("POSITIVE", 40), "Leaning up");
+  assert.equal(label("FLAT", 50), "No call (flat)");
+  assert.equal(label(null, 70), "No guess");
+});
+
+test("report direction: new field first, else the expected move", () => {
+  const app = dashboard(async () => response({ keys: [] }));
+  const dir = c => vm.runInContext(`reportDir(${JSON.stringify(c)})`, app.context);
+  assert.equal(dir({ predicted_direction: "DOWN", expected_next_day_move_percent: 1 }), "DOWN");
+  // 14 Dec outlook, INFY: 50% with -0.12% was published as POSITIVE from the probability.
+  assert.equal(dir({ predicted_direction: "POSITIVE", probability_positive_percent: 50, expected_next_day_move_percent: -0.12 }), "DOWN");
+  assert.equal(dir({ next_day_probability_positive_percent: 55, expected_next_day_move_percent: -1.5 }), "DOWN");
+  assert.equal(dir({ expected_next_day_move_percent: 0.001 }), "FLAT");
+  assert.equal(dir({}), null);
 });
 
 test("handles no reports and rejects invalid or future dates", async () => {
@@ -176,7 +195,7 @@ test("shows results as right/missed with a simple score", async () => {
   assert.match(score, /1 of 2 stayed within the expected price range/);
   const list = app.html("resultsList");
   assert.match(list, /Abc.*Leaning up.*63% chance of rising.*Rose 0\.80%.*Closed at ₹512\.50.*✓ Right/);
-  assert.match(list, /XYZ.*Too close to call, slightly down.*Rose 0\.25%.*✗ Missed/);
+  assert.match(list, /XYZ.*Too close to call, leaning down.*Rose 0\.25%.*✗ Missed/);
   assert.match(list, /ZERO.*No change.*Flat/);
 });
 
@@ -289,7 +308,7 @@ test("shows a friendly error when the data can't be listed", async () => {
 const NEXT_DAY = {
   generated_at: "2026-11-09T16:02:11+05:30", session_date: "2026-11-09",
   candidates: [
-    { ticker: "TWO.NS", company: "Two Ltd", status: "SUCCESS", close: 210, change_percent: -1.4, probability_positive_percent: 42, reason: "Below SMA20", key_risk: "Sector weakness" },
+    { ticker: "TWO.NS", company: "Two Ltd", status: "SUCCESS", close: 210, change_percent: -1.4, probability_positive_percent: 42, expected_next_day_move_percent: -0.4, predicted_direction: "DOWN", reason: "Below SMA20", key_risk: "Sector weakness" },
     { ticker: "ONE.NS", company: "One Ltd", status: "SUCCESS", close: 100, change_percent: -3.2, probability_positive_percent: 64, expected_next_day_move_percent: 1, expected_range_low_percent: -1, expected_range_high_percent: 2, reason: "Oversold <b>bounce</b>", key_risk: "Weak market" },
     { ticker: "BAD.NS", company: "Bad Ltd", status: "FAILED", change_percent: -1.1, error: "Bedrock timeout" }
   ]
@@ -466,4 +485,35 @@ test("keeps a manual tab pick until the time of day moves on", async () => {
   await app.load();
   assert.deepEqual(views(app), ["today"]);
   assert.ok(!app.shown("nowGo"));
+});
+
+test("label and Right/Missed badge cannot contradict each other", async () => {
+  const app = dashboard(async url => url.includes("list-type=2")
+    ? response({ keys: ["2026/11/09/stock_ai_report.json", "2026/11/09/evaluation.json"] })
+    : url.includes("evaluation.json")
+      ? response({ results: [
+          // The reported bug: 55% with a -1.5% move. Direction DOWN, stock fell: right, and labelled down.
+          { ticker: "DRREDDY.NS", predicted_direction: "DOWN", positive_probability_percent: 45, original_probability_percent: 55, actual_return_percent: -1.1, direction_correct: true },
+          // A stale direction_correct never overrides the direction shown.
+          { ticker: "UPX.NS", predicted_direction: "UP", positive_probability_percent: 60, actual_return_percent: -0.5, direction_correct: true },
+          { ticker: "FLATX.NS", predicted_direction: "FLAT", positive_probability_percent: 50, actual_return_percent: 0.7, direction_correct: null }
+        ] })
+      : response(REPORT));
+  app.afterClose();
+  await app.load();
+  const list = app.html("resultsList");
+  assert.match(list, /DRREDDY.*Leaning down.*Fell 1\.10%.*✓ Right/);
+  assert.match(list, /UPX.*Leaning up.*Fell 0\.50%.*✗ Missed/);
+  assert.match(list, /FLATX.*No call \(flat\).*Rose 0\.70%.*No call/);
+  assert.doesNotMatch(list, /Leaning up[^]*DRREDDY/);
+  assert.match(app.html("resultsScore"), />1<span> of 2<\/span>/);
+});
+
+test("an ERROR morning report shows a held-back message, not stale picks", async () => {
+  const app = dashboard(async url => url.includes("list-type=2")
+    ? response({ keys: ["2026/11/09/stock_ai_report.json"] })
+    : response({ status: "ERROR", generated_at: "2026-11-09T07:30:54+05:30", error: "stale", ranked_candidates: [] }));
+  await app.load();
+  assert.match(app.html("todayList"), /held back/);
+  assert.equal(app.html("todayTally"), "");
 });
