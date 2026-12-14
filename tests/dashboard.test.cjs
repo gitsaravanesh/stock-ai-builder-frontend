@@ -182,8 +182,8 @@ test("shows results as right/missed with a simple score", async () => {
     ? response({ keys: ["2026/11/09/stock_ai_report.json", "2026/11/09/evaluation.json"] })
     : url.includes("evaluation.json")
       ? response({ results: [
-          { ticker: "ABC.NS", company: "Abc Limited", predicted_direction: "POSITIVE", positive_probability_percent: 62.5, actual_close: 512.5, actual_return_percent: 0.8, direction_correct: true, inside_expected_range: true },
-          { ticker: "XYZ.NS", predicted_direction: "NEGATIVE", positive_probability_percent: 48, actual_close: 88, actual_return_percent: 0.25, direction_correct: false, inside_expected_range: false },
+          { ticker: "ABC.NS", company: "Abc Limited", predicted_direction: "POSITIVE", positive_probability_percent: 62.5, expected_move_percent: 1, actual_close: 512.5, actual_return_percent: 0.8, direction_correct: true, inside_expected_range: true },
+          { ticker: "XYZ.NS", predicted_direction: "NEGATIVE", positive_probability_percent: 48, expected_move_percent: -0.3, actual_close: 88, actual_return_percent: 0.25, direction_correct: false, inside_expected_range: false },
           { ticker: "ZERO.NS", positive_probability_percent: 50, actual_return_percent: 0, direction_correct: null }
         ] })
       : response(REPORT));
@@ -194,7 +194,9 @@ test("shows results as right/missed with a simple score", async () => {
   assert.match(score, /calls were right/);
   assert.match(score, /1 of 2 stayed within the expected price range/);
   const list = app.html("resultsList");
-  assert.match(list, /Abc.*Leaning up.*63% chance of rising.*Rose 0\.80%.*Closed at ₹512\.50.*✓ Right/);
+  assert.match(list, /Abc.*Leaning up.*Expected \+1\.00% change.*Rose 0\.80%.*Closed at ₹512\.50.*✓ Right/);
+  assert.match(list, /XYZ.*Expected −0\.30% change/);
+  assert.doesNotMatch(list, /chance of rising/);
   assert.match(list, /XYZ.*Too close to call, leaning down.*Rose 0\.25%.*✗ Missed/);
   assert.match(list, /ZERO.*No change.*Flat/);
 });
@@ -493,7 +495,7 @@ test("label and Right/Missed badge cannot contradict each other", async () => {
     : url.includes("evaluation.json")
       ? response({ results: [
           // The reported bug: 55% with a -1.5% move. Direction DOWN, stock fell: right, and labelled down.
-          { ticker: "DRREDDY.NS", predicted_direction: "DOWN", positive_probability_percent: 45, original_probability_percent: 55, actual_return_percent: -1.1, direction_correct: true },
+          { ticker: "DRREDDY.NS", predicted_direction: "DOWN", positive_probability_percent: 45, original_probability_percent: 55, expected_move_percent: -1.5, actual_return_percent: -1.1, direction_correct: true },
           // A stale direction_correct never overrides the direction shown.
           { ticker: "UPX.NS", predicted_direction: "UP", positive_probability_percent: 60, actual_return_percent: -0.5, direction_correct: true },
           { ticker: "FLATX.NS", predicted_direction: "FLAT", positive_probability_percent: 50, actual_return_percent: 0.7, direction_correct: null }
@@ -502,7 +504,7 @@ test("label and Right/Missed badge cannot contradict each other", async () => {
   app.afterClose();
   await app.load();
   const list = app.html("resultsList");
-  assert.match(list, /DRREDDY.*Leaning down.*Fell 1\.10%.*✓ Right/);
+  assert.match(list, /DRREDDY.*Leaning down.*Expected −1\.50% change.*Fell 1\.10%.*✓ Right/);
   assert.match(list, /UPX.*Leaning up.*Fell 0\.50%.*✗ Missed/);
   assert.match(list, /FLATX.*No call \(flat\).*Rose 0\.70%.*No call/);
   assert.doesNotMatch(list, /Leaning up[^]*DRREDDY/);
